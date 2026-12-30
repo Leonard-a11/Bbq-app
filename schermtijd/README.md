@@ -35,7 +35,7 @@ De app heeft geen internettoegang; alles blijft op de telefoon.
 Java zonder extra bibliotheken, in `app/src/main/java/app/schermtijd/`:
 `Meter`/`Teller` (gebruik tellen uit Androids gebruiksgegevens), `Regels`/`Blok`/`Groep` (limieten, bloktijden, categorieën,
 opslag), `WaakService` (kijkt alleen met scherm aan: elke seconde als er een app dicht is, anders elke 10 s tot 1 min), `BlokScherm`, `TijdWidget`, `SnelTegel`, `Slot` (pincode), `Inzicht`,
-`HoofdActivity`/`AppActivity`/`BlokActivity`/`GroepActivity`/`InstellingenActivity` (schermen), `Ui` (bouwstenen).
+`HoofdActivity`/`AppActivity`/`BlokActivity`/`GroepActivity`/`InstellingenActivity` (schermen), `BewerkActivity` (bewaren/terug), `Ui` (bouwstenen).
 
 Bouwen: `./gradlew testReleaseUnitTest assembleRelease` (Android SDK nodig). De tests zetten
 schermafbeeldingen in `app/build/schermen/`. Elke wijziging op `main` bouwt een apk bij Releases

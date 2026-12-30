@@ -133,8 +133,10 @@ public class AppActivity extends Activity {
         int[] l = r.limieten.getOrDefault(app, new int[]{-1, -1});
         kop(regels, "Limiet per dag");
         LinearLayout k = Ui.kaart(this);
-        k.addView(Ui.limietRij(this, "Maandag t/m vrijdag", l[0], m -> { r.zetLimiet(app, m, l[1]); toonRegels(); ververs(); }));
-        k.addView(Ui.limietRij(this, "Zaterdag en zondag", l[1], m -> { r.zetLimiet(app, l[0], m); toonRegels(); ververs(); }));
+        LinearLayout limiet = new LinearLayout(this);
+        limiet.setOrientation(LinearLayout.VERTICAL);
+        Ui.limietKaart(limiet, l, false, n -> { r.zetLimiet(app, n[0], n[1]); ververs(); });
+        k.addView(limiet);
         for (Groep g : r.groepen)
             if (g.apps.contains(app) && g.heeftLimiet()) k.addView(Ui.tekst(this, "Telt ook mee voor de limiet van " + g.naam
                     + " (" + Tijd.limiet(g.limiet(Tijd.vandaag())).toLowerCase(java.util.Locale.ROOT) + " vandaag).", 14, R.color.zacht, false), Ui.breed(this, 8));

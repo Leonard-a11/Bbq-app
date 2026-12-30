@@ -241,6 +241,41 @@ public class BewakingTest {
         assertEquals(1000, WaakService.wacht(Stand.metRegel(c)));
     }
 
+    @Test public void tipZetLimietInTweeTikken() {
+        voorbeeld();
+        shadowOf(c.getSystemService(android.os.PowerManager.class)).setIgnoringBatteryOptimizations(c.getPackageName(), true);
+        regels.limieten.clear();
+        regels.groepen.clear();
+        regels.blokken.clear();
+        HoofdActivity h = scherm(HoofdActivity.class, new Intent(), "tip");
+        h.toonWeek(Meter.week(c));
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+        View v = h.getWindow().getDecorView();
+        teken(v, "tip");
+        assertNotNull(zoek(v, "Begin met Instagram"));
+        zoek(v, "Limiet instellen").performClick();
+        View d = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        teken(d, "limietkeuze");
+        zoek(d, "30 min").performClick();
+        assertArrayEquals(new int[]{30, 30}, regels.limieten.get(INSTA));
+    }
+
+    @Test public void terugVraagtAlleenNaWijziging() {
+        voorbeeld();
+        BlokActivity a = scherm(BlokActivity.class, new Intent().putExtra("nr", 0), "terug");
+        a.terug();
+        assertTrue(a.isFinishing());
+        BlokActivity n = scherm(BlokActivity.class, new Intent(), "terug");
+        zoek(n.getWindow().getDecorView(), "Werk").performClick();
+        n.terug();
+        assertFalse(n.isFinishing());
+        android.app.AlertDialog d = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(n.isFinishing());
+        assertEquals(1, regels.blokken.size());
+    }
+
     @Test public void strengeTimeoutIsNietTeStoppen() {
         regels.zetPauze(INSTA, nu + 10 * MIN, true);
         open(INSTA, nu);
@@ -363,6 +398,7 @@ public class BewakingTest {
         a.toonWeek(Meter.week(c));
         teken(a.getWindow().getDecorView(), v + "app");
         scherm(GroepActivity.class, new Intent().putExtra("nr", 0), v + "categorie");
+        scherm(BlokActivity.class, new Intent(), v + "blok-nieuw");
         scherm(BlokActivity.class, new Intent().putExtra("nr", 0), v + "blok");
     }
 

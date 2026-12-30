@@ -20,6 +20,7 @@ import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -39,8 +40,9 @@ public class HoofdActivity extends Activity {
     private final ImageView[] navIcoon = new ImageView[4];
     private final TextView[] navTekst = new TextView[4];
     private Inzicht inzicht;
-    private long gemiddeld = -1;
-    private LinearLayout toegang, blokken, groepen;
+    private long gemiddeld = -1, meestWeek;
+    private Apps.App meest;
+    private LinearLayout toegang, tip, blokken, groepen;
     private View appsDeel, groepDeel, blokDeel, inzichtDeel;
     private EditText zoek;
     private int tab;
@@ -61,9 +63,11 @@ public class HoofdActivity extends Activity {
         cijfers.addView(Ui.tekst(this, "Vandaag", 14, R.color.zacht, false));
         totaal = Ui.tekst(this, "", 32, R.color.tekst, true);
         cijfers.addView(totaal);
-        vergelijk = Ui.tekst(this, "", 14, R.color.zacht, false);
-        cijfers.addView(vergelijk);
         top.addView(cijfers, Ui.rest());
+        TextView pauze = Ui.knop(this, "Time-out", true, v -> kiesTimeout());
+        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-2, -2);
+        pp.setMarginEnd(Ui.dp(this, 8));
+        top.addView(pauze, pp);
         ImageView instel = new ImageView(this);
         instel.setImageResource(R.drawable.nav_instel);
         instel.setColorFilter(getColor(R.color.tekst));
@@ -73,6 +77,8 @@ public class HoofdActivity extends Activity {
         instel.setOnClickListener(v -> Slot.start(this, new Intent(this, InstellingenActivity.class)));
         top.addView(instel, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
         l.addView(top);
+        vergelijk = Ui.tekst(this, "", 14, R.color.zacht, false);
+        l.addView(vergelijk);
         toegang = Ui.kaart(this);
         l.addView(toegang, Ui.breed(this, 12));
 
@@ -91,6 +97,9 @@ public class HoofdActivity extends Activity {
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
             @Override public void afterTextChanged(Editable s) { ververs(); }
         });
+        tip = Ui.kaart(this);
+        tip.setVisibility(View.GONE);
+        apps.addView(tip, Ui.breed(this, 12));
         apps.addView(zoek, Ui.breed(this, 12));
         ListView lv = new ListView(this);
         lv.setAdapter(lijst);
@@ -100,7 +109,7 @@ public class HoofdActivity extends Activity {
         lv.setClipToPadding(false);
         lv.setPadding(0, 0, 0, Ui.dp(this, 16));
         lv.setSelector(android.R.color.transparent);
-        lv.setOnItemClickListener((p, v, i, id) -> startActivity(AppActivity.voor(this, lijst.apps.get(i).id)));
+        lv.setOnItemClickListener((p, v, i, id) -> lijst.open(i));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1);
         lp.topMargin = Ui.dp(this, 8);
         apps.addView(lv, lp);
@@ -204,6 +213,48 @@ public class HoofdActivity extends Activity {
         }
     }
 
+    /** Eerste stap voor wie nog niets heeft ingesteld. */
+    private void toonTip() {
+        boolean nodig = meest != null && Regels.van(this).appsMetRegel().isEmpty() && toegang.getVisibility() == View.GONE;
+        tip.setVisibility(nodig ? View.VISIBLE : View.GONE);
+        tip.removeAllViews();
+        if (!nodig) return;
+        String id = meest.id;
+        tip.addView(Ui.tekst(this, "Begin met " + meest.naam, 18, R.color.tekst, true));
+        tip.addView(Ui.tekst(this, "Je gebruikte deze app de afgelopen 7 dagen het meest: " + Tijd.duur(meestWeek) + ".",
+                14, R.color.zacht, false), Ui.breed(this, 2));
+        tip.addView(Ui.knop(this, "Limiet instellen", true, v -> Slot.vraag(this, () -> Ui.vraagLimiet(this, "Limiet per dag voor " + Apps.naam(this, id), -1, m -> {
+            Regels.van(this).zetLimiet(id, m, m);
+            toonTip();
+            ververs();
+        }))), Ui.breed(this, 12));
+    }
+
+    /** Time-out in twee tikken: waarvoor, en hoe lang. */
+    private void kiesTimeout() {
+        Regels r = Regels.van(this);
+        List<Groep> l = new ArrayList<>();
+        long nu = Tijd.nu();
+        for (Groep g : r.groepen) if (!g.uit(nu)) l.add(g);
+        if (!r.alles.uit(nu)) l.add(r.alles);
+        if (l.isEmpty()) {
+            Toast.makeText(this, "Alles is al dicht", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] n = new String[l.size()];
+        for (int i = 0; i < n.length; i++) n[i] = l.get(i).naam;
+        if (n.length == 1) timeout(l.get(0));
+        else new android.app.AlertDialog.Builder(this).setTitle("Time-out voor")
+                .setItems(n, (d, i) -> timeout(l.get(i))).setNegativeButton("Annuleren", null).show();
+    }
+
+    private void timeout(Groep g) {
+        Ui.vraagTimeout(this, g.naam, (tot, streng) -> {
+            zet(Regels.van(this), g, tot, streng);
+            Toast.makeText(this, g.naam + " dicht tot " + Tijd.klok(tot, ZoneId.systemDefault()), Toast.LENGTH_SHORT).show();
+        });
+    }
+
     private void laadWeek() {
         if (!Toegang.gebruik(this)) return;
         android.content.Context c = getApplicationContext();
@@ -218,6 +269,15 @@ public class HoofdActivity extends Activity {
         long[] ms = new long[7];
         for (int i = 0; i < 7; i++) for (Apps.App a : Apps.lijst) ms[i] += t.dagen.get(i).getOrDefault(a.id, 0L);
         gemiddeld = Inzicht.gemiddeld(ms);
+        meest = null;
+        long max = 0;
+        for (Apps.App a : Apps.lijst) {
+            long som = 0;
+            for (Map<String, Long> d : t.dagen) som += d.getOrDefault(a.id, 0L);
+            if (som > max) { max = som; meest = a; }
+        }
+        meestWeek = max;
+        toonTip();
         ververs();
     }
 
@@ -351,7 +411,7 @@ public class HoofdActivity extends Activity {
         }
         else {
             knoppen.addView(Ui.knop(this, "Time-out", false,
-                    v -> Ui.vraagTimeout(this, g.naam, (tot, streng) -> zet(r, g, tot, streng))), Ui.rest());
+                    v -> timeout(g)), Ui.rest());
             if (nr >= 0) {
                 LinearLayout.LayoutParams p = Ui.rest();
                 p.setMarginStart(Ui.dp(this, 8));
@@ -404,7 +464,8 @@ public class HoofdActivity extends Activity {
     // --- lijst met apps ---
 
     private class Lijst extends BaseAdapter {
-        List<Apps.App> apps = new ArrayList<>();
+        /** Apps, met tekst als tussenkop. */
+        List<Object> rijen = new ArrayList<>();
         Map<String, Regels.Status> status = new HashMap<>();
         long totaal;
 
@@ -414,7 +475,7 @@ public class HoofdActivity extends Activity {
             String q = zoek.getText().toString().trim().toLowerCase(Locale.ROOT);
             long nu = Tijd.nu();
             totaal = 0;
-            apps = new ArrayList<>();
+            List<Apps.App> apps = new ArrayList<>();
             status.clear();
             for (Apps.App a : Apps.lijst) {
                 long g = gebruik.getOrDefault(a.id, 0L);
@@ -428,23 +489,46 @@ public class HoofdActivity extends Activity {
                 Regels.Status x = status.get(a.id), y = status.get(b.id);
                 return x.over != y.over ? Long.compare(x.over, y.over) : Long.compare(y.gebruikt, x.gebruikt);
             });
+            rijen = new ArrayList<>();
+            boolean met = false, zonder = false;
+            for (Apps.App a : apps) {
+                boolean regel = status.get(a.id).over != Regels.Status.ONBEPERKT;
+                if (regel && !met) rijen.add("Ingesteld");
+                if (!regel && !zonder) rijen.add(met ? "Overige apps" : "Tik op een app om een limiet in te stellen");
+                met |= regel;
+                zonder |= !regel;
+                rijen.add(a);
+            }
             notifyDataSetChanged();
         }
 
-        @Override public int getCount() { return apps.size(); }
-        @Override public Object getItem(int i) { return apps.get(i); }
+        @Override public int getCount() { return rijen.size(); }
+        @Override public int getViewTypeCount() { return 2; }
+        @Override public int getItemViewType(int i) { return rijen.get(i) instanceof String ? 1 : 0; }
+        @Override public boolean areAllItemsEnabled() { return false; }
+        @Override public boolean isEnabled(int i) { return getItemViewType(i) == 0; }
+
+        void open(int i) { startActivity(AppActivity.voor(HoofdActivity.this, ((Apps.App) rijen.get(i)).id)); }
+
+        @Override public Object getItem(int i) { return rijen.get(i); }
         @Override public long getItemId(int i) { return i; }
 
         @Override
         public View getView(int i, View v, ViewGroup ouder) {
+            if (rijen.get(i) instanceof String) {
+                TextView t = v != null ? (TextView) v : Ui.tekst(HoofdActivity.this, "", 14, R.color.zacht, true);
+                t.setPadding(Ui.dp(HoofdActivity.this, 4), Ui.dp(HoofdActivity.this, 8), 0, 0);
+                t.setText((String) rijen.get(i));
+                return t;
+            }
             Rij r = v == null ? new Rij() : (Rij) v.getTag();
-            Apps.App a = apps.get(i);
+            Apps.App a = (Apps.App) rijen.get(i);
             Regels.Status s = status.get(a.id);
             r.icoon.setImageDrawable(a.icoon);
             r.naam.setText(a.naam);
             boolean regel = s.over != Regels.Status.ONBEPERKT;
-            r.over.setText(Tijd.stand(s, ZoneId.systemDefault()));
-            r.over.setTextColor(getColor(Ui.kleur(s)));
+            r.over.setText(regel ? Tijd.stand(s, ZoneId.systemDefault()) : "›");
+            r.over.setTextColor(getColor(regel ? Ui.kleur(s) : R.color.zacht));
             String sub = Tijd.gebruik(s);
             if (s.extra) sub += " · extra tijd";
             else if (regel && !s.geblokkeerd && s.limiet >= 0 && s.straks != null)

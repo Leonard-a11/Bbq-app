@@ -22,6 +22,9 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
@@ -116,7 +119,10 @@ class Ui {
         pijl.setGravity(Gravity.CENTER);
         pijl.setContentDescription("Terug");
         pijl.setAccessibilityDelegate(alsKnop());
-        pijl.setOnClickListener(v -> a.finish());
+        pijl.setOnClickListener(v -> {
+            if (a instanceof BewerkActivity) ((BewerkActivity) a).terug();
+            else a.finish();
+        });
         balk.addView(pijl, new LinearLayout.LayoutParams(dp(a, 48), dp(a, 48)));
         balk.addView(tekst(a, titel, 20, R.color.tekst, true), rest());
         buiten.addView(balk);
@@ -147,7 +153,10 @@ class Ui {
     /** Vult de kaart met een vinkje per app; vinkjes komen direct in gekozen. */
     static void vinkjes(Context x, LinearLayout kaart, Set<String> gekozen) {
         kaart.removeAllViews();
-        for (Apps.App a : Apps.lijst) {
+        // Gekozen apps bovenaan; de rest blijft op alfabet.
+        List<Apps.App> l = new ArrayList<>(Apps.lijst);
+        l.sort(Comparator.comparing(a -> !gekozen.contains(a.id)));
+        for (Apps.App a : l) {
             CheckBox c = new CheckBox(x);
             c.setText(a.naam);
             c.setTextSize(16);
@@ -208,21 +217,14 @@ class Ui {
         streng.setMinHeight(dp(c, 52));
         AlertDialog d = new AlertDialog.Builder(c).setTitle("Time-out voor " + naam).setView(l)
                 .setNegativeButton("Annuleren", null).create();
-        LinearLayout rij = null;
-        for (int i = 0; i < min.length; i++) {
-            if (i % 3 == 0) l.addView(rij = rij(c), breed(c, i == 0 ? 0 : 8));
-            int m = min[i];
-            TextView k = knop(c, m == 0 ? "Anders" : duur(m), false, v -> {
-                d.dismiss();
-                if (m > 0) klaar.start(Tijd.nu() + m * 60_000L, streng.isChecked());
-                else vraagDuur(c, "Time-out voor " + naam, "Hoe lang?", 45, "Starten", null,
-                        x -> { if (x > 0) klaar.start(Tijd.nu() + x * 60_000L, streng.isChecked()); });
-            });
-            k.setPadding(0, 0, 0, 0);
-            LinearLayout.LayoutParams p = rest();
-            if (i % 3 > 0) p.setMarginStart(dp(c, 8));
-            rij.addView(k, p);
-        }
+        String[] naamPer = new String[min.length];
+        for (int i = 0; i < min.length; i++) naamPer[i] = min[i] == 0 ? "Anders" : duur(min[i]);
+        raster(l, naamPer, -1, i -> {
+            d.dismiss();
+            if (min[i] > 0) klaar.start(Tijd.nu() + min[i] * 60_000L, streng.isChecked());
+            else vraagDuur(c, "Time-out voor " + naam, "Hoe lang?", 45, "Starten", null,
+                    x -> { if (x > 0) klaar.start(Tijd.nu() + x * 60_000L, streng.isChecked()); });
+        });
         l.addView(streng, breed(c, 12));
         d.show();
     }
@@ -243,10 +245,86 @@ class Ui {
         return r;
     }
 
-    /** Regel om een daglimiet te kiezen; -1 = geen limiet. */
-    static LinearLayout limietRij(Context c, String dagen, int nu, Minuten kies) {
-        return keuzeRij(c, dagen, Tijd.limiet(nu), v -> Slot.vraag(c, () -> vraagDuur(c, dagen,
-                "Bij 0 uur en 0 min is het de hele dag dicht.", nu < 0 ? 60 : nu, "Bewaren", "Geen limiet", kies)));
+    /** Knoppen in rijen van drie. */
+    static void raster(LinearLayout l, String[] namen, int gekozen, IntConsumer kies) {
+        Context c = l.getContext();
+        LinearLayout rij = null;
+        for (int i = 0; i < namen.length; i++) {
+            if (i % 3 == 0) l.addView(rij = rij(c), breed(c, i == 0 ? 0 : 8));
+            int nr = i;
+            TextView k = knop(c, namen[i], i == gekozen, v -> kies.accept(nr));
+            k.setTextSize(15);
+            k.setPadding(0, 0, 0, 0);
+            LinearLayout.LayoutParams p = rest();
+            if (i % 3 > 0) p.setMarginStart(dp(c, 8));
+            rij.addView(k, p);
+        }
+    }
+
+    /** Daglimiet kiezen in één tik; -1 = geen limiet. */
+    static void vraagLimiet(Context c, String titel, int nu, Minuten kies) {
+        int[] min = {15, 30, 45, 60, 90, 120, -2, 0, -1};
+        String[] naam = new String[min.length];
+        int gekozen = 6;
+        for (int i = 0; i < min.length; i++) {
+            naam[i] = min[i] > 0 ? duur(min[i]) : min[i] == 0 ? "Dicht" : min[i] == -1 ? "Geen limiet" : "Anders";
+            if (min[i] == nu) gekozen = i;
+        }
+        LinearLayout l = new LinearLayout(c);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(dp(c, 20), dp(c, 12), dp(c, 20), 0);
+        AlertDialog d = new AlertDialog.Builder(c).setTitle(titel).setView(l).setNegativeButton("Annuleren", null).create();
+        raster(l, naam, gekozen, i -> {
+            d.dismiss();
+            if (min[i] != -2) kies.kies(min[i]);
+            else vraagDuur(c, titel, null, nu > 0 ? nu : 60, "Bewaren", null, kies);
+        });
+        d.show();
+    }
+
+    /** Vult een kaart met één limiet voor elke dag, of apart voor doordeweeks en weekend. */
+    static void limietKaart(LinearLayout k, int[] l, boolean apart, Consumer<int[]> zet) {
+        Context c = k.getContext();
+        k.removeAllViews();
+        boolean twee = apart || l[0] != l[1];
+        Consumer<int[]> nieuw = n -> { zet.accept(n); limietKaart(k, n, twee, zet); };
+        if (twee) {
+            k.addView(limietRij(c, "Maandag t/m vrijdag", l[0], m -> nieuw.accept(new int[]{m, l[1]})));
+            k.addView(limietRij(c, "Zaterdag en zondag", l[1], m -> nieuw.accept(new int[]{l[0], m})));
+        } else k.addView(limietRij(c, "Elke dag", l[0], m -> nieuw.accept(new int[]{m, m})));
+        Switch s = schakelaar(c, twee, aan -> {
+            int[] n = aan ? l : new int[]{l[0], l[0]};
+            if (!aan) zet.accept(n);
+            limietKaart(k, n, aan, zet);
+        });
+        s.setText("Weekend anders");
+        s.setTextSize(16);
+        s.setTextColor(c.getColor(R.color.tekst));
+        s.setMinHeight(dp(c, 52));
+        k.addView(s, breed(c, 0));
+    }
+
+    private static LinearLayout limietRij(Context c, String dagen, int nu, Minuten kies) {
+        return keuzeRij(c, dagen, Tijd.limiet(nu), v -> Slot.vraag(c, () -> vraagLimiet(c, "Limiet: " + dagen.toLowerCase(java.util.Locale.ROOT), nu, kies)));
+    }
+
+    /** Tekstknop rechts in de titelbalk van scherm(). */
+    static void balkknop(LinearLayout kolom, String naam, View.OnClickListener klik) {
+        Context c = kolom.getContext();
+        TextView t = tekst(c, naam, 15, R.color.rood, true);
+        t.setGravity(Gravity.CENTER);
+        t.setMinHeight(dp(c, 48));
+        t.setAccessibilityDelegate(alsKnop());
+        t.setOnClickListener(klik);
+        ((LinearLayout) ((LinearLayout) kolom.getParent().getParent()).getChildAt(0)).addView(t);
+    }
+
+    /** Knop die onderin blijft staan, onder de scrollende kolom van scherm(). */
+    static void onderknop(LinearLayout kolom, String naam, View.OnClickListener klik) {
+        Context c = kolom.getContext();
+        LinearLayout.LayoutParams p = breed(c, 8);
+        p.setMargins(dp(c, 16), dp(c, 8), dp(c, 16), dp(c, 12));
+        ((LinearLayout) kolom.getParent().getParent()).addView(knop(c, naam, true, klik), p);
     }
 
     /** Schakelaar die zo nodig eerst om de pincode vraagt. */

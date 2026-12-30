@@ -1,6 +1,5 @@
 package app.schermtijd;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.TimePickerDialog;
 import android.os.Bundle;
@@ -14,12 +13,13 @@ import java.util.HashSet;
 import java.util.Set;
 
 /** Bloktijd maken of wijzigen. Pas bij Bewaren wordt er iets vastgelegd. */
-public class BlokActivity extends Activity {
+public class BlokActivity extends BewerkActivity {
     private final Blok w = new Blok();
     private Blok bestaand;
     private EditText naam;
     private TextView van, tot, uitleg, alles;
     private LinearLayout appLijst;
+    private final TextView[] dagKnop = new TextView[7];
 
     @Override
     protected void onCreate(Bundle b) {
@@ -45,6 +45,18 @@ public class BlokActivity extends Activity {
 
         LinearLayout l = Ui.scherm(this, bestaand == null ? "Nieuwe bloktijd" : "Bloktijd wijzigen");
         naam = Ui.invoer(this, "Naam, bijvoorbeeld Nachtrust", w.naam);
+        if (bestaand == null) {
+            LinearLayout vb = new LinearLayout(this);
+            vb.setOrientation(LinearLayout.VERTICAL);
+            Ui.raster(vb, new String[]{"Nachtrust", "Werk", "Avondeten"}, -1, i -> {
+                if (i == 0) voorbeeld("Nachtrust", 22 * 60, 7 * 60, 0b1111111);
+                else if (i == 1) voorbeeld("Werk", 9 * 60, 17 * 60, 0b0011111);
+                else voorbeeld("Avondeten", 17 * 60 + 30, 18 * 60 + 30, 0b1111111);
+            });
+            l.addView(Ui.tekst(this, "Kies een voorbeeld of vul zelf in", 14, R.color.zacht, false), Ui.breed(this, 8));
+            l.addView(vb, Ui.breed(this, 8));
+        }
+
         l.addView(naam, Ui.breed(this, 8));
 
         LinearLayout k = Ui.kaart(this);
@@ -66,6 +78,7 @@ public class BlokActivity extends Activity {
             d.setGravity(Gravity.CENTER);
             d.setAccessibilityDelegate(Ui.alsKnop());
             stijlDag(d, bit);
+            dagKnop[i] = d;
             d.setOnClickListener(v -> { w.dagen ^= bit; stijlDag(d, bit); toonTijd(); });
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, Ui.dp(this, 48), 1);
             p.setMargins(Ui.dp(this, 2), 0, Ui.dp(this, 2), 0);
@@ -75,11 +88,7 @@ public class BlokActivity extends Activity {
         l.addView(k, Ui.breed(this, 8));
         toonTijd();
 
-        l.addView(Ui.knop(this, "Bewaren", true, v -> bewaar()), Ui.breed(this, 12));
-        if (bestaand != null) l.addView(Ui.knop(this, "Verwijderen", false, v -> new AlertDialog.Builder(this)
-                .setMessage("Bloktijd " + bestaand.naam + " verwijderen?")
-                .setPositiveButton("Verwijderen", (d, x) -> { r.blokken.remove(bestaand); r.bewaar(); finish(); })
-                .setNegativeButton("Annuleren", null).show()), Ui.breed(this, 8));
+        Ui.onderknop(l, "Bewaren", v -> bewaar());
 
         LinearLayout kop = Ui.rij(this);
         kop.addView(Ui.tekst(this, "Apps die dicht gaan", 16, R.color.tekst, true), Ui.rest());
@@ -90,6 +99,11 @@ public class BlokActivity extends Activity {
             l.addView(Ui.knop(this, "Categorie " + g.naam, false, v -> wissel(g.apps)), Ui.breed(this, 8));
         appLijst = Ui.kaart(this);
         l.addView(appLijst, Ui.breed(this, 8));
+        if (bestaand != null) Ui.balkknop(l, "Verwijderen", v -> new AlertDialog.Builder(this)
+                .setMessage("Bloktijd " + bestaand.naam + " verwijderen?")
+                .setPositiveButton("Verwijderen", (d, x) -> { r.blokken.remove(bestaand); r.bewaar(); finish(); })
+                .setNegativeButton("Annuleren", null).show());
+        beginBewerken(b);
         if (Apps.lijst.isEmpty()) Apps.laad(this, this::toonApps);
         else toonApps();
     }
@@ -102,6 +116,15 @@ public class BlokActivity extends Activity {
         b.putInt("van", w.van);
         b.putInt("tot", w.tot);
         b.putStringArrayList("apps", new java.util.ArrayList<>(w.apps));
+    }
+
+    private void voorbeeld(String n, int begin, int eind, int dagen) {
+        naam.setText(n);
+        w.van = begin;
+        w.tot = eind;
+        w.dagen = dagen;
+        for (int i = 0; i < 7; i++) stijlDag(dagKnop[i], 1 << i);
+        toonTijd();
     }
 
     private void stijlDag(TextView d, int bit) {
@@ -141,7 +164,13 @@ public class BlokActivity extends Activity {
         toonApps();
     }
 
-    private void bewaar() {
+    @Override
+    String inhoud() {
+        return naam.getText() + "|" + w.dagen + "|" + w.van + "|" + w.tot + "|" + new java.util.TreeSet<>(w.apps);
+    }
+
+    @Override
+    void bewaar() {
         String mis = w.dagen == 0 ? "Kies minstens één dag" : w.apps.isEmpty() ? "Kies minstens één app" : null;
         if (mis != null) {
             Toast.makeText(this, mis, Toast.LENGTH_SHORT).show();

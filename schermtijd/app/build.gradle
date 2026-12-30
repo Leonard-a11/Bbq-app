@@ -10,8 +10,8 @@ android {
         // versienummer = bouwnummer van GitHub, zodat elke nieuwe apk een update is
         // (+100 zodat dat altijd hoger is dan de met de hand gebouwde versies)
         def bouw = System.getenv('GITHUB_RUN_NUMBER')
-        versionCode(bouw ? 100 + bouw.toInteger() : 4)
-        versionName "2.0.${bouw ?: '0'}"
+        versionCode(bouw ? 100 + bouw.toInteger() : 5)
+        versionName "2.1.${bouw ?: '0'}"
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
