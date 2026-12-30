@@ -1,0 +1,30 @@
+# Bouwt de Schermtijd-app (.apk) bij elke wijziging op main en zet hem bij "Releases".
+name: Schermtijd-app bouwen
+on:
+  push:
+    branches: [main]
+    paths: ['schermtijd/**', '.github/workflows/schermtijd.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: testen en apk bouwen
+        working-directory: schermtijd
+        run: ./gradlew testReleaseUnitTest assembleRelease --no-daemon
+      - run: cp schermtijd/app/build/outputs/apk/release/app-release.apk Schermtijd.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: schermtijd-v1.0.${{ github.run_number }}
+          name: Schermtijd 1.0.${{ github.run_number }}
+          body: Download Schermtijd.apk hieronder en open het bestand op je Android-telefoon.
+          files: Schermtijd.apk
+          # "latest" blijft van de BBQ-app
+          make_latest: false

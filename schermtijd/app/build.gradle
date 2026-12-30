@@ -1,0 +1,41 @@
+plugins { id 'com.android.application' version '8.13.0' }
+
+android {
+    namespace = 'app.schermtijd'
+    compileSdk = 36
+    defaultConfig {
+        applicationId 'app.schermtijd'
+        minSdk 28
+        targetSdk 36
+        // versienummer = bouwnummer van GitHub, zodat elke nieuwe apk een update is
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
+        versionName "1.0.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    // Vaste handtekening: altijd dezelfde sleutel, anders kan een update niet over
+    // de oude versie heen worden geinstalleerd.
+    signingConfigs {
+        vast {
+            storeFile file('schermtijd.keystore')
+            storePassword 'schermtijd'
+            keyAlias 'schermtijd'
+            keyPassword 'schermtijd'
+        }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.vast }
+        release {
+            signingConfig signingConfigs.vast
+            minifyEnabled false
+        }
+    }
+    testOptions { unitTests { includeAndroidResources = true; all { maxParallelForks = 2 } } }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
+}

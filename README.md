@@ -108,3 +108,7 @@ koppen en cijfers, Barlow voor tekst, Fraunces voor receptnamen). Eigen lijn-ico
   Live temperaturen op `FFF4`: per voeler 2 bytes (little-endian, tienden van een
   graad); `FFF6` = geen voeler.
 - `public/sw.js`: app werkt ook zonder internet. Bij een nieuwe versie `VERSIE` ophogen.
+
+## Ook in deze repo
+
+[`schermtijd/`](schermtijd/README.md): losse Android-app om schermtijd per app te beperken.

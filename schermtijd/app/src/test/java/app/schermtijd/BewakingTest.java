@@ -1,0 +1,272 @@
+package app.schermtijd;
+
+import static org.junit.Assert.*;
+import static org.robolectric.Shadows.shadowOf;
+
+import android.app.Activity;
+import android.app.AppOpsManager;
+import android.app.Application;
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.app.usage.UsageStatsManager;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Looper;
+import android.os.Process;
+import android.provider.Settings;
+import android.view.View;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.android.controller.ServiceController;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowPackageManager;
+import org.robolectric.shadows.ShadowSettings;
+import org.robolectric.shadows.ShadowUsageStatsManager;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.time.Duration;
+
+/** Draait de echte service en schermen in een nagebootst Android. Afbeeldingen: app/build/schermen. */
+@RunWith(RobolectricTestRunner.class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "nl-w392dp-h800dp-xhdpi")
+public class BewakingTest {
+    static final long MIN = 60_000;
+    static final String THUIS = "nl.thuis", INSTA = "nl.insta";
+    Application c;
+    ShadowUsageStatsManager gebruik;
+    Regels regels;
+    long nu;
+
+    @Before public void klaarzetten() throws Exception {
+        c = RuntimeEnvironment.getApplication();
+        for (Object[] v : new Object[][]{{Regels.class, "een"}, {Meter.class, "teller"}}) {
+            java.lang.reflect.Field f = ((Class<?>) v[0]).getDeclaredField((String) v[1]);
+            f.setAccessible(true);
+            f.set(null, null);
+        }
+        shadowOf(c.getSystemService(AppOpsManager.class)).setMode(AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(), c.getPackageName(), AppOpsManager.MODE_ALLOWED);
+        ShadowSettings.setCanDrawOverlays(true);
+        gebruik = shadowOf(c.getSystemService(UsageStatsManager.class));
+        app(THUIS, "Startscherm", Intent.CATEGORY_HOME, 0xFF888888);
+        app(INSTA, "Instagram", Intent.CATEGORY_LAUNCHER, 0xFFC13584);
+        app("nl.yt", "YouTube", Intent.CATEGORY_LAUNCHER, 0xFFE02F2F);
+        app("nl.app", "WhatsApp", Intent.CATEGORY_LAUNCHER, 0xFF25A35A);
+        app("nl.nu", "NU.nl", Intent.CATEGORY_LAUNCHER, 0xFF1A2F6B);
+        app("nl.spel", "Een spel met een heel erg lange naam", Intent.CATEGORY_LAUNCHER, 0xFFB98A1B);
+        regels = Regels.van(c);
+        // Altijd om half negen 's avonds, zodat de uitkomst niet van het moment van testen afhangt.
+        java.time.ZoneId z = java.time.ZoneId.systemDefault();
+        Tijd.verschuiving = java.time.LocalDate.of(2026, 3, 4).atTime(20, 30).atZone(z).toInstant().toEpochMilli()
+                - System.currentTimeMillis();
+        nu = Tijd.nu();
+    }
+
+    void app(String id, String naam, String categorie, int kleur) {
+        ShadowPackageManager pm = shadowOf(c.getPackageManager());
+        PackageInfo p = new PackageInfo();
+        p.packageName = id;
+        p.applicationInfo = new ApplicationInfo();
+        p.applicationInfo.packageName = id;
+        p.applicationInfo.nonLocalizedLabel = naam;
+        pm.installPackage(p);
+        GradientDrawable g = new GradientDrawable();
+        g.setShape(GradientDrawable.OVAL);
+        g.setColor(kleur);
+        pm.setApplicationIcon(id, g);
+        ComponentName n = new ComponentName(id, id + ".Main");
+        ActivityInfo a = new ActivityInfo();
+        a.packageName = id;
+        a.name = n.getClassName();
+        a.applicationInfo = p.applicationInfo;
+        pm.addOrUpdateActivity(a);
+        IntentFilter f = new IntentFilter(Intent.ACTION_MAIN);
+        f.addCategory(categorie);
+        f.addCategory(Intent.CATEGORY_DEFAULT);
+        try { pm.addIntentFilterForActivity(n, f); } catch (Exception e) { throw new RuntimeException(e); }
+    }
+
+    void open(String id, long t) { gebruik.addEvent(id, t, Teller.OPEN); }
+    void dicht(String id, long t) { gebruik.addEvent(id, t, Teller.PAUZE); }
+
+    int aantalSchermen() {
+        return android.view.inspector.WindowInspector.getGlobalWindowViews().size();
+    }
+
+    View bovenste() {
+        java.util.List<View> v = android.view.inspector.WindowInspector.getGlobalWindowViews();
+        return v.get(v.size() - 1);
+    }
+
+    static View zoek(View v, String begin) {
+        if (v instanceof android.widget.TextView && ((android.widget.TextView) v).getText().toString().startsWith(begin)) return v;
+        if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) {
+            View r = zoek(((android.view.ViewGroup) v).getChildAt(i), begin);
+            if (r != null) return r;
+        }
+        return null;
+    }
+
+    void wacht(long sec) {
+        for (long i = 0; i < sec; i++) {
+            Tijd.verschuiving += 1000;
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        }
+    }
+
+    ServiceController<WaakService> service() {
+        return Robolectric.buildService(WaakService.class, new Intent()).create().startCommand(0, 1);
+    }
+
+    @Test public void sluitAppAlsLimietOpIsEnGeeftExtraTijd() {
+        regels.zetLimiet(INSTA, 0, 0);
+        open(INSTA, nu);
+        service();
+        assertEquals(1, aantalSchermen());
+        assertTrue(shadowOf(c).getNextStartedActivity().hasCategory(Intent.CATEGORY_HOME));
+        teken(bovenste(), "blokscherm");
+
+        View extra = zoek(bovenste(), "Nog 5 minuten");
+        extra.performClick();
+        assertEquals(0, aantalSchermen());
+        assertEquals(INSTA, shadowOf(c).getNextStartedActivity().getComponent().getPackageName());
+        assertEquals(2, regels.extraOver(INSTA, Tijd.vandaag()));
+        wacht(60);
+        assertEquals("tijdens extra tijd open", 0, aantalSchermen());
+        wacht(5 * 60);
+        assertEquals("daarna weer dicht", 1, aantalSchermen());
+    }
+
+    @Test public void bloktijdSluitEnAndereAppsNiet() {
+        Blok b = new Blok();
+        b.naam = "Hele dag";
+        b.van = b.tot = 0;
+        b.apps.add(INSTA);
+        regels.blokken.add(b);
+        open("nl.yt", nu);
+        service();
+        wacht(3);
+        assertEquals(0, aantalSchermen());
+        dicht("nl.yt", Tijd.nu());
+        open(INSTA, Tijd.nu());
+        wacht(2);
+        assertEquals(1, aantalSchermen());
+        // inkomend gesprek: blokscherm gaat opzij
+        dicht(INSTA, Tijd.nu());
+        open("nl.app", Tijd.nu());
+        wacht(2);
+        assertEquals(0, aantalSchermen());
+    }
+
+    @Test public void waarschuwtEenKeerEnSluitDaarna() {
+        regels.zetLimiet(INSTA, 5, 5);
+        open(INSTA, nu);
+        service();
+        wacht(2);
+        NotificationManager m = c.getSystemService(NotificationManager.class);
+        assertEquals("Instagram: nog 5 min", shadowOf(m).getNotification(2).extras.getString(Notification.EXTRA_TITLE));
+        assertTrue(shadowOf(m).getNotification(1).extras.getString(Notification.EXTRA_TITLE).startsWith("Instagram: nog"));
+        m.cancel(2);
+        wacht(200);
+        assertNull(shadowOf(m).getNotification(2));
+        assertEquals(0, aantalSchermen());
+        wacht(120);
+        assertEquals(1, aantalSchermen());
+    }
+
+    // --- schermen ---
+
+    void voorbeeld() {
+        long d = nu - 60 * MIN;
+        Object[][] g = {{INSTA, 38}, {"nl.yt", 5}, {"nl.app", 9}, {"nl.nu", 4}};
+        for (Object[] x : g) {
+            open((String) x[0], d);
+            d += (int) x[1] * MIN;
+            dicht((String) x[0], d);
+        }
+        for (int i = 1; i < 7; i++) {
+            open(INSTA, nu - i * 1440 * MIN - 95 * MIN);
+            dicht(INSTA, nu - i * 1440 * MIN - (95 - 13 * i) * MIN);
+        }
+        regels.zetLimiet(INSTA, 45, 90);
+        regels.zetLimiet("nl.yt", 60, 60);
+        regels.zetLimiet("nl.spel", 0, 0);
+        Blok b = new Blok();
+        b.naam = "Nachtrust";
+        b.apps.add(INSTA);
+        b.apps.add("nl.app");
+        regels.blokken.add(b);
+        Apps.lijst = Apps.lees(c);
+    }
+
+    void teken(View v, String naam) {
+        float s = c.getResources().getDisplayMetrics().density;
+        if (v.getWidth() == 0) {
+            v.measure(View.MeasureSpec.makeMeasureSpec((int) (392 * s), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec((int) (800 * s), View.MeasureSpec.EXACTLY));
+            v.layout(0, 0, v.getMeasuredWidth(), v.getMeasuredHeight());
+        }
+        Bitmap b = Bitmap.createBitmap(v.getWidth(), v.getHeight(), Bitmap.Config.ARGB_8888);
+        v.draw(new Canvas(b));
+        File f = new File("build/schermen/" + naam + ".png");
+        f.getParentFile().mkdirs();
+        try (FileOutputStream o = new FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+        catch (java.io.IOException e) { throw new RuntimeException(e); }
+    }
+
+    <T extends Activity> T scherm(Class<T> k, Intent i, String naam) {
+        T a = Robolectric.buildActivity(k, i).setup().get();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+        if (a instanceof HoofdActivity) ((HoofdActivity) a).ververs();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+        teken(a.getWindow().getDecorView(), naam);
+        return a;
+    }
+
+    void alleSchermen(String v) {
+        voorbeeld();
+        HoofdActivity h = scherm(HoofdActivity.class, new Intent(), v + "hoofd-stappen");
+        assertNotNull(zoek(h.getWindow().getDecorView(), "Instagram"));
+        shadowOf(c.getSystemService(android.os.PowerManager.class)).setIgnoringBatteryOptimizations(c.getPackageName(), true);
+        h = scherm(HoofdActivity.class, new Intent(), v + "hoofd");
+        h.kies(true);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+        teken(h.getWindow().getDecorView(), v + "bloktijden");
+        AppActivity a = scherm(AppActivity.class, AppActivity.voor(c, INSTA), v + "app");
+        a.toonWeek(Meter.week(c));
+        teken(a.getWindow().getDecorView(), v + "app");
+        scherm(BlokActivity.class, new Intent().putExtra("nr", 0), v + "blok");
+    }
+
+    @Test public void schermenLicht() { alleSchermen("licht-"); }
+
+    @Test @Config(qualifiers = "+night") public void schermenDonker() { alleSchermen("donker-"); }
+
+    @Test public void widget() {
+        voorbeeld();
+        Meter.bijwerken(c);
+        android.appwidget.AppWidgetManager m = c.getSystemService(android.appwidget.AppWidgetManager.class);
+        int id = shadowOf(m).createWidget(TijdWidget.class, R.layout.widget);
+        TijdWidget.werkBij(c);
+        View v = shadowOf(m).getViewFor(id);
+        assertNotNull(zoek(v, "Instagram"));
+        teken(v, "widget");
+        assertEquals(View.GONE, v.findViewById(R.id.leeg).getVisibility());
+    }
+}

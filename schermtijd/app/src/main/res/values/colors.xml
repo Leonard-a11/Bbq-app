@@ -1,0 +1,11 @@
+<resources>
+    <color name="grond">#F3F5F4</color>
+    <color name="kaart">#FFFFFF</color>
+    <color name="tekst">#14201C</color>
+    <color name="zacht">#5A6A64</color>
+    <color name="lijn">#DCE3E0</color>
+    <color name="accent">#0B6E55</color>
+    <color name="op_accent">#FFFFFF</color>
+    <color name="let_op">#A85B00</color>
+    <color name="rood">#BC2F2A</color>
+</resources>

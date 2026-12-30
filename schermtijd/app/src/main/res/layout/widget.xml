@@ -1,0 +1,9 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_grond" android:orientation="vertical"
+    android:paddingHorizontal="16dp" android:paddingVertical="12dp">
+    <TextView android:id="@+id/leeg" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="Nog geen limieten ingesteld. Tik om te beginnen." android:textColor="@color/zacht" android:textSize="14sp" />
+    <LinearLayout android:id="@+id/rijen" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" />
+</LinearLayout>
