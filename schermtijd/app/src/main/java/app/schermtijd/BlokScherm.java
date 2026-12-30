@@ -81,7 +81,7 @@ class BlokScherm {
                 : s.blok != null ? s.blok.naam + ", " + s.blok.tijden()
                 : s.limiet == 0 ? "Zo heb je het ingesteld."
                 : "Vandaag " + Tijd.duur(s.limietGebruikt) + " gebruikt van " + Tijd.duur(s.limiet) + ". Morgen kun je weer.";
-        View k = Ui.tekst(t, kop, 26, R.color.tekst, true);
+        View k = Ui.tekst(t, kop, 28, R.color.tekst, false);
         k.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         l.addView(k, Ui.breed(t, 24));
         View u = Ui.tekst(t, uitleg, 16, R.color.zacht, false);
@@ -89,7 +89,7 @@ class BlokScherm {
         l.addView(u, Ui.breed(t, 8));
 
         View idee = Ui.tekst(t, "Idee: " + IDEE[(int) (Tijd.nu() / 60_000 % IDEE.length)], 16, R.color.tekst, false);
-        idee.setBackground(Ui.vlak(t, R.color.kaart, 14));
+        idee.setBackground(Ui.vlak(t, R.color.kaart, 24));
         idee.setPadding(Ui.dp(t, 16), Ui.dp(t, 14), Ui.dp(t, 16), Ui.dp(t, 14));
         idee.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         l.addView(idee, Ui.breed(t, 28));

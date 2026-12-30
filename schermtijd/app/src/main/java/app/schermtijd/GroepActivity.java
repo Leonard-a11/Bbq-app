@@ -1,6 +1,5 @@
 package app.schermtijd;
 
-import android.app.AlertDialog;
 import android.os.Bundle;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -52,7 +51,7 @@ public class GroepActivity extends BewerkActivity {
         l.addView(Ui.tekst(this, "Apps in deze categorie", 16, R.color.tekst, true), Ui.breed(this, 24));
         LinearLayout lijst = Ui.kaart(this);
         l.addView(lijst, Ui.breed(this, 8));
-        if (bestaand != null) Ui.balkknop(l, "Verwijderen", v -> new AlertDialog.Builder(this)
+        if (bestaand != null) Ui.balkknop(l, "Verwijderen", v -> Ui.dialoog(this)
                 .setMessage("Categorie " + bestaand.naam + " verwijderen? De apps zelf blijven staan.")
                 .setPositiveButton("Verwijderen", (d, x) -> { r.groepen.remove(bestaand); r.bewaar(); finish(); })
                 .setNegativeButton("Annuleren", null).show());

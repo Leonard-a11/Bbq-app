@@ -14,6 +14,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -37,6 +38,8 @@ public class HoofdActivity extends Activity {
     };
     private final Lijst lijst = new Lijst();
     private TextView totaal, vergelijk;
+    /** Schuivende delen; die lopen onder de zwevende balk door. */
+    private final List<View> rollen = new ArrayList<>();
     private final ImageView[] navIcoon = new ImageView[4];
     private final TextView[] navTekst = new TextView[4];
     private Inzicht inzicht;
@@ -61,7 +64,8 @@ public class HoofdActivity extends Activity {
         LinearLayout cijfers = new LinearLayout(this);
         cijfers.setOrientation(LinearLayout.VERTICAL);
         cijfers.addView(Ui.tekst(this, "Vandaag", 14, R.color.zacht, false));
-        totaal = Ui.tekst(this, "", 32, R.color.tekst, true);
+        totaal = Ui.tekst(this, "", 36, R.color.tekst, false);
+        totaal.setTypeface(android.graphics.Typeface.create("sans-serif-light", android.graphics.Typeface.NORMAL));
         cijfers.addView(totaal);
         top.addView(cijfers, Ui.rest());
         TextView pauze = Ui.knop(this, "Time-out", true, v -> kiesTimeout());
@@ -90,7 +94,7 @@ public class HoofdActivity extends Activity {
         zoek.setTextSize(16);
         zoek.setSingleLine();
         zoek.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        zoek.setBackground(Ui.vlak(this, R.color.kaart, 12));
+        zoek.setBackground(Ui.vlak(this, R.color.kaart, 24));
         zoek.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 16), Ui.dp(this, 12));
         zoek.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
@@ -107,7 +111,7 @@ public class HoofdActivity extends Activity {
         lv.setDividerHeight(Ui.dp(this, 8));
         lv.setVerticalScrollBarEnabled(false);
         lv.setClipToPadding(false);
-        lv.setPadding(0, 0, 0, Ui.dp(this, 16));
+        rollen.add(lv);
         lv.setSelector(android.R.color.transparent);
         lv.setOnItemClickListener((p, v, i, id) -> lijst.open(i));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1);
@@ -125,17 +129,21 @@ public class HoofdActivity extends Activity {
         inzichtDeel = deel(l, inzichtKolom);
         inzicht = new Inzicht(this, inzichtKolom);
 
-        LinearLayout nav = Ui.rij(this);
-        nav.setBackgroundColor(getColor(R.color.kaart));
+        GlasBalk.Grond grond = new GlasBalk.Grond(this);
+        grond.addView(l, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout nav = new GlasBalk(this, grond);
+        nav.setPadding(Ui.dp(this, 6), Ui.dp(this, 6), Ui.dp(this, 6), Ui.dp(this, 6));
         navKnop(nav, 0, "Apps", R.drawable.nav_apps);
         navKnop(nav, 1, "Categorieën", R.drawable.nav_groep);
         navKnop(nav, 2, "Bloktijden", R.drawable.nav_blok);
         navKnop(nav, 3, "Inzicht", R.drawable.nav_inzicht);
 
-        LinearLayout buiten = new LinearLayout(this);
-        buiten.setOrientation(LinearLayout.VERTICAL);
-        buiten.addView(l, new LinearLayout.LayoutParams(-1, 0, 1));
-        buiten.addView(nav, new LinearLayout.LayoutParams(-1, -2));
+        FrameLayout buiten = new FrameLayout(this);
+        buiten.addView(grond, new FrameLayout.LayoutParams(-1, -1));
+        FrameLayout.LayoutParams np = new FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM);
+        np.setMargins(Ui.dp(this, 16), 0, Ui.dp(this, 16), Ui.dp(this, 12));
+        buiten.addView(nav, np);
+        for (View v : rollen) v.setPadding(0, 0, 0, Ui.dp(this, 100));
         int rand = Ui.dp(this, 16), boven = Ui.dp(this, 12);
         buiten.setOnApplyWindowInsetsListener((v, i) -> {
             int links = i.getSystemWindowInsetLeft(), rechts = i.getSystemWindowInsetRight(), onder = i.getSystemWindowInsetBottom();
@@ -143,7 +151,9 @@ public class HoofdActivity extends Activity {
             boolean toetsen = onder > Ui.dp(this, 150);
             l.setPadding(rand + links, boven + i.getSystemWindowInsetTop(), rand + rechts, toetsen ? onder : 0);
             nav.setVisibility(toetsen ? View.GONE : View.VISIBLE);
-            nav.setPadding(links, 0, rechts, onder);
+            np.setMargins(rand + links, 0, rand + rechts, Ui.dp(this, 12) + onder);
+            nav.setLayoutParams(np);
+            for (View w : rollen) w.setPadding(0, 0, 0, toetsen ? 0 : onder + Ui.dp(this, 100));
             return i;
         });
         setContentView(buiten);
@@ -154,8 +164,7 @@ public class HoofdActivity extends Activity {
         LinearLayout k = new LinearLayout(this);
         k.setOrientation(LinearLayout.VERTICAL);
         k.setGravity(android.view.Gravity.CENTER);
-        k.setMinimumHeight(Ui.dp(this, 64));
-        k.setBackground(Ui.tikbaar(this, Ui.vlak(this, R.color.kaart, 0)));
+        k.setMinimumHeight(Ui.dp(this, 56));
         ImageView i = new ImageView(this);
         i.setImageResource(icoon);
         k.addView(i, new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)));
@@ -173,8 +182,10 @@ public class HoofdActivity extends Activity {
 
     private View deel(LinearLayout l, LinearLayout kolom) {
         kolom.setOrientation(LinearLayout.VERTICAL);
-        kolom.setPadding(0, 0, 0, Ui.dp(this, 16));
         ScrollView s = new ScrollView(this);
+        s.setClipToPadding(false);
+        s.setVerticalScrollBarEnabled(false);
+        rollen.add(s);
         s.addView(kolom);
         l.addView(s, new LinearLayout.LayoutParams(-1, 0, 1));
         return s;
@@ -209,7 +220,11 @@ public class HoofdActivity extends Activity {
             deel[i].setVisibility(i == nr ? View.VISIBLE : View.GONE);
             navIcoon[i].setColorFilter(kleur);
             navTekst[i].setTextColor(kleur);
-            ((View) navTekst[i].getParent()).setSelected(i == nr);
+            View knop = (View) navTekst[i].getParent();
+            knop.setSelected(i == nr);
+            android.graphics.drawable.GradientDrawable vlak = Ui.vlak(this, R.color.accent, 28);
+            vlak.setAlpha(i == nr ? 28 : 0);
+            knop.setBackground(vlak);
         }
     }
 
@@ -244,7 +259,7 @@ public class HoofdActivity extends Activity {
         String[] n = new String[l.size()];
         for (int i = 0; i < n.length; i++) n[i] = l.get(i).naam;
         if (n.length == 1) timeout(l.get(0));
-        else new android.app.AlertDialog.Builder(this).setTitle("Time-out voor")
+        else Ui.dialoog(this).setTitle("Time-out voor")
                 .setItems(n, (d, i) -> timeout(l.get(i))).setNegativeButton("Annuleren", null).show();
     }
 

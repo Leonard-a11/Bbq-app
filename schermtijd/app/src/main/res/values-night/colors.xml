@@ -1,11 +1,16 @@
 <resources>
-    <color name="grond">#0F1513</color>
-    <color name="kaart">#1A2320</color>
-    <color name="tekst">#E8EFEC</color>
-    <color name="zacht">#9CADA6</color>
-    <color name="lijn">#2D3935</color>
-    <color name="accent">#5CC9A7</color>
-    <color name="op_accent">#06231A</color>
-    <color name="let_op">#F0AA4C</color>
-    <color name="rood">#F2857E</color>
+    <color name="grond">#000000</color>
+    <color name="kaart">#1C1C1E</color>
+    <color name="tekst">#F2F2F2</color>
+    <color name="zacht">#A0A0A6</color>
+    <color name="lijn">#36363A</color>
+    <color name="vulling">#303034</color>
+    <color name="accent">#6AA5FF</color>
+    <color name="op_accent">#00183A</color>
+    <color name="let_op">#F5A94A</color>
+    <color name="rood">#FF8078</color>
+    <color name="glas">#99222226</color>
+    <color name="glas_dicht">#F2242428</color>
+    <color name="glas_rand">#40FFFFFF</color>
+    <color name="glas_lijn">#66000000</color>
 </resources>

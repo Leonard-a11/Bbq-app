@@ -2,7 +2,6 @@ package app.schermtijd;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.os.Build;
 import android.os.Bundle;
 import android.window.OnBackInvokedDispatcher;
@@ -43,7 +42,7 @@ abstract class BewerkActivity extends Activity {
             finish();
             return;
         }
-        new AlertDialog.Builder(this).setMessage("Wijzigingen bewaren?")
+        Ui.dialoog(this).setMessage("Wijzigingen bewaren?")
                 .setPositiveButton("Bewaren", (d, w) -> bewaar())
                 .setNegativeButton("Niet bewaren", (d, w) -> finish())
                 .setNeutralButton("Annuleren", null).show();

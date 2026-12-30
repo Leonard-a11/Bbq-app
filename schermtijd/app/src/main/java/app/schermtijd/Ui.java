@@ -9,13 +9,18 @@ import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.NumberPicker;
 import android.widget.ScrollView;
@@ -71,7 +76,7 @@ class Ui {
     static LinearLayout kaart(Context c) {
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
-        l.setBackground(vlak(c, R.color.kaart, 16));
+        l.setBackground(vlak(c, R.color.kaart, 24));
         l.setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14));
         return l;
     }
@@ -81,9 +86,7 @@ class Ui {
         t.setGravity(Gravity.CENTER);
         t.setMinHeight(dp(c, 48));
         t.setPadding(dp(c, 16), dp(c, 8), dp(c, 16), dp(c, 8));
-        GradientDrawable g = vlak(c, vol ? R.color.accent : R.color.kaart, 12);
-        if (!vol) g.setStroke(dp(c, 1), c.getColor(R.color.lijn));
-        t.setBackground(tikbaar(c, g));
+        t.setBackground(tikbaar(c, vlak(c, vol ? R.color.accent : R.color.vulling, 24)));
         t.setOnClickListener(klik);
         t.setAccessibilityDelegate(alsKnop());
         return t;
@@ -115,8 +118,9 @@ class Ui {
         buiten.setOrientation(LinearLayout.VERTICAL);
         LinearLayout balk = rij(a);
         balk.setPadding(dp(a, 4), dp(a, 4), dp(a, 16), dp(a, 4));
-        TextView pijl = tekst(a, "←", 24, R.color.tekst, false);
-        pijl.setGravity(Gravity.CENTER);
+        ImageView pijl = new ImageView(a);
+        pijl.setImageResource(R.drawable.terug);
+        pijl.setScaleType(ImageView.ScaleType.CENTER);
         pijl.setContentDescription("Terug");
         pijl.setAccessibilityDelegate(alsKnop());
         pijl.setOnClickListener(v -> {
@@ -124,17 +128,61 @@ class Ui {
             else a.finish();
         });
         balk.addView(pijl, new LinearLayout.LayoutParams(dp(a, 48), dp(a, 48)));
-        balk.addView(tekst(a, titel, 20, R.color.tekst, true), rest());
+        balk.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
         buiten.addView(balk);
         LinearLayout kolom = new LinearLayout(a);
         kolom.setOrientation(LinearLayout.VERTICAL);
         kolom.setPadding(dp(a, 16), 0, dp(a, 16), dp(a, 24));
         ScrollView s = new ScrollView(a);
-        s.addView(kolom);
+        // Grote dunne titel die met de inhoud meeschuift.
+        LinearLayout inhoud = new LinearLayout(a);
+        inhoud.setOrientation(LinearLayout.VERTICAL);
+        TextView t = tekst(a, titel, 32, R.color.tekst, false);
+        t.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        t.setPadding(dp(a, 24), dp(a, 8), dp(a, 24), dp(a, 12));
+        t.setAccessibilityHeading(true);
+        inhoud.addView(t);
+        inhoud.addView(kolom);
+        kolom.setTag(buiten);
+        s.addView(inhoud);
         buiten.addView(s, new LinearLayout.LayoutParams(-1, 0, 1));
         randen(buiten);
         a.setContentView(buiten);
         return kolom;
+    }
+
+    /** Venster dat onderin verschijnt, met ronde knoppen over de hele breedte. */
+    static AlertDialog.Builder dialoog(Context c) {
+        return new AlertDialog.Builder(c) {
+            @Override
+            public AlertDialog create() {
+                AlertDialog d = super.create();
+                d.getWindow().setGravity(Gravity.BOTTOM);
+                d.setOnShowListener(x -> knoppen(d));
+                return d;
+            }
+        };
+    }
+
+    private static void knoppen(AlertDialog d) {
+        Button ja = d.getButton(AlertDialog.BUTTON_POSITIVE);
+        for (Button b : new Button[]{d.getButton(AlertDialog.BUTTON_NEUTRAL), d.getButton(AlertDialog.BUTTON_NEGATIVE), ja}) {
+            if (b == null || b.getVisibility() != View.VISIBLE) continue;
+            Context c = b.getContext();
+            b.setAllCaps(false);
+            b.setTextSize(15);
+            b.setSingleLine();
+            b.setTextColor(c.getColor(b == ja ? R.color.op_accent : R.color.tekst));
+            b.setBackground(tikbaar(c, vlak(c, b == ja ? R.color.accent : R.color.vulling, 24)));
+            b.setPadding(dp(c, 4), 0, dp(c, 4), 0);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(c, 48), 1);
+            p.setMargins(dp(c, 4), 0, dp(c, 4), 0);
+            b.setLayoutParams(p);
+            // De lege ruimte tussen de knoppen van het standaardvenster is niet meer nodig.
+            ViewGroup rij = (ViewGroup) b.getParent();
+            for (int i = 0; i < rij.getChildCount(); i++)
+                if (!(rij.getChildAt(i) instanceof Button)) rij.getChildAt(i).setVisibility(View.GONE);
+        }
     }
 
     static EditText invoer(Context c, String hint, String waarde) {
@@ -145,7 +193,7 @@ class Ui {
         e.setSingleLine();
         e.setTextSize(16);
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        e.setBackground(vlak(c, R.color.kaart, 12));
+        e.setBackground(vlak(c, R.color.kaart, 24));
         e.setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14));
         return e;
     }
@@ -164,8 +212,13 @@ class Ui {
             c.setMinHeight(dp(x, 52));
             Drawable.ConstantState cs = a.icoon.getConstantState();
             Drawable i = cs == null ? a.icoon : cs.newDrawable(x.getResources()).mutate();
-            i.setBounds(0, 0, dp(x, 28), dp(x, 28));
-            c.setCompoundDrawablesRelative(null, null, i, null);
+            i.setBounds(0, 0, dp(x, 32), dp(x, 32));
+            Drawable vink = x.getDrawable(R.drawable.vink);
+            vink.setBounds(0, 0, dp(x, 24), dp(x, 24));
+            c.setButtonDrawable(null);
+            c.setPadding(0, 0, 0, 0);
+            c.setCompoundDrawablePadding(dp(x, 14));
+            c.setCompoundDrawablesRelative(i, null, vink, null);
             c.setChecked(gekozen.contains(a.id));
             c.setOnCheckedChangeListener((v, aan) -> { if (aan) gekozen.add(a.id); else gekozen.remove(a.id); });
             kaart.addView(c, breed(x, 0));
@@ -191,7 +244,7 @@ class Ui {
         l.addView(tekst(c, "  uur   ", 16, R.color.tekst, false));
         l.addView(min);
         l.addView(tekst(c, "  min", 16, R.color.tekst, false));
-        AlertDialog.Builder b = new AlertDialog.Builder(c).setTitle(titel).setMessage(uitleg).setView(l)
+        AlertDialog.Builder b = Ui.dialoog(c).setTitle(titel).setMessage(uitleg).setView(l)
                 .setPositiveButton(ok, (d, w) -> {
                     uur.clearFocus();
                     min.clearFocus();
@@ -209,13 +262,15 @@ class Ui {
         int[] min = {15, 30, 60, 120, 240, 0};
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
-        l.setPadding(dp(c, 20), dp(c, 12), dp(c, 20), 0);
+        l.setPadding(dp(c, 20), dp(c, 12), dp(c, 20), dp(c, 12));
         CheckBox streng = new CheckBox(c);
         streng.setText("Streng: niet eerder te stoppen en geen extra tijd");
         streng.setTextSize(15);
         streng.setTextColor(c.getColor(R.color.tekst));
         streng.setMinHeight(dp(c, 52));
-        AlertDialog d = new AlertDialog.Builder(c).setTitle("Time-out voor " + naam).setView(l)
+        streng.setButtonDrawable(R.drawable.vink);
+        streng.setPadding(dp(c, 12), 0, 0, 0);
+        AlertDialog d = Ui.dialoog(c).setTitle("Time-out voor " + naam).setView(l)
                 .setNegativeButton("Annuleren", null).create();
         String[] naamPer = new String[min.length];
         for (int i = 0; i < min.length; i++) naamPer[i] = min[i] == 0 ? "Anders" : duur(min[i]);
@@ -272,8 +327,8 @@ class Ui {
         }
         LinearLayout l = new LinearLayout(c);
         l.setOrientation(LinearLayout.VERTICAL);
-        l.setPadding(dp(c, 20), dp(c, 12), dp(c, 20), 0);
-        AlertDialog d = new AlertDialog.Builder(c).setTitle(titel).setView(l).setNegativeButton("Annuleren", null).create();
+        l.setPadding(dp(c, 20), dp(c, 12), dp(c, 20), dp(c, 12));
+        AlertDialog d = Ui.dialoog(c).setTitle(titel).setView(l).setNegativeButton("Annuleren", null).create();
         raster(l, naam, gekozen, i -> {
             d.dismiss();
             if (min[i] != -2) kies.kies(min[i]);
@@ -316,7 +371,7 @@ class Ui {
         t.setMinHeight(dp(c, 48));
         t.setAccessibilityDelegate(alsKnop());
         t.setOnClickListener(klik);
-        ((LinearLayout) ((LinearLayout) kolom.getParent().getParent()).getChildAt(0)).addView(t);
+        ((LinearLayout) ((LinearLayout) kolom.getTag()).getChildAt(0)).addView(t);
     }
 
     /** Knop die onderin blijft staan, onder de scrollende kolom van scherm(). */
@@ -324,12 +379,31 @@ class Ui {
         Context c = kolom.getContext();
         LinearLayout.LayoutParams p = breed(c, 8);
         p.setMargins(dp(c, 16), dp(c, 8), dp(c, 16), dp(c, 12));
-        ((LinearLayout) kolom.getParent().getParent()).addView(knop(c, naam, true, klik), p);
+        ((LinearLayout) kolom.getTag()).addView(knop(c, naam, true, klik), p);
     }
 
     /** Schakelaar die zo nodig eerst om de pincode vraagt. */
     static Switch schakelaar(Context c, boolean aan, Consumer<Boolean> zet) {
         Switch s = new Switch(c);
+        GradientDrawable bol = new GradientDrawable();
+        bol.setColor(0xFFFFFFFF);
+        bol.setShape(GradientDrawable.OVAL);
+        bol.setSize(dp(c, 20), dp(c, 20));
+        StateListDrawable baan = new StateListDrawable();
+        GradientDrawable baanAan = vlak(c, R.color.accent, 14), baanUit = vlak(c, R.color.lijn, 14);
+        baanAan.setSize(dp(c, 50), dp(c, 28));
+        baanUit.setSize(dp(c, 50), dp(c, 28));
+        baan.addState(new int[]{android.R.attr.state_checked}, baanAan);
+        baan.addState(new int[0], baanUit);
+        s.setThumbTintList(null);
+        s.setTrackTintList(null);
+        // Geen InsetDrawable: Switch maakt de baan dan smaller dan de knop.
+        LayerDrawable knop = new LayerDrawable(new Drawable[]{bol});
+        knop.setLayerInset(0, dp(c, 4), dp(c, 4), dp(c, 4), dp(c, 4));
+        s.setThumbDrawable(knop);
+        s.setTrackDrawable(baan);
+        s.setSwitchMinWidth(dp(c, 50));
+        s.setBackground(null);
         s.setChecked(aan);
         boolean[] zelf = {false};
         s.setOnCheckedChangeListener((v, nieuw) -> {

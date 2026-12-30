@@ -1,9 +1,11 @@
-# Bouwt de Android-app (.apk) bij elke push naar main en zet hem bij "Releases".
+# Bouwt de Android-app (.apk) bij elke wijziging van de app op main en zet hem bij "Releases".
 # Op de telefoon: github.com/Leonard-a11/Bbq-app/releases/latest → BBQ-Thermometer.apk
 name: Android-app bouwen
 on:
   push:
     branches: [main]
+    # wijzigingen die de BBQ-app niet raken
+    paths-ignore: ['schermtijd/**', '.github/workflows/schermtijd.yml', 'README.md']
   workflow_dispatch:
 permissions:
   contents: write

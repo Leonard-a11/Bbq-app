@@ -88,7 +88,7 @@ class Slot {
         FrameLayout f = new FrameLayout(c);
         f.setPadding(Ui.dp(c, 24), Ui.dp(c, 8), Ui.dp(c, 24), 0);
         f.addView(e);
-        AlertDialog d = new AlertDialog.Builder(c).setTitle(titel).setView(f)
+        AlertDialog d = Ui.dialoog(c).setTitle(titel).setView(f)
                 .setPositiveButton("OK", (x, w) -> klaar.accept(e.getText().toString()))
                 .setNegativeButton("Annuleren", null).create();
         if (overlay) d.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);

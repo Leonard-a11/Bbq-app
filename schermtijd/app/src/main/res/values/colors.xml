@@ -1,11 +1,18 @@
 <resources>
-    <color name="grond">#F3F5F4</color>
+    <color name="grond">#F3F3F3</color>
     <color name="kaart">#FFFFFF</color>
-    <color name="tekst">#14201C</color>
-    <color name="zacht">#5A6A64</color>
-    <color name="lijn">#DCE3E0</color>
-    <color name="accent">#0B6E55</color>
+    <color name="tekst">#0A0A0A</color>
+    <color name="zacht">#6B6B70</color>
+    <color name="lijn">#E3E4E8</color>
+    <!-- knoppen zonder nadruk; zichtbaar op grond en op kaart -->
+    <color name="vulling">#E9EAEE</color>
+    <color name="accent">#1A6CF0</color>
     <color name="op_accent">#FFFFFF</color>
-    <color name="let_op">#A85B00</color>
-    <color name="rood">#BC2F2A</color>
+    <color name="let_op">#B25A00</color>
+    <color name="rood">#D6302A</color>
+    <!-- glas van de navigatiebalk: met vervaging erachter, en zonder -->
+    <color name="glas">#A6FFFFFF</color>
+    <color name="glas_dicht">#F2FFFFFF</color>
+    <color name="glas_rand">#FFFFFFFF</color>
+    <color name="glas_lijn">#24000000</color>
 </resources>

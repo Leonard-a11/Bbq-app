@@ -255,6 +255,7 @@ public class BewakingTest {
         assertNotNull(zoek(v, "Begin met Instagram"));
         zoek(v, "Limiet instellen").performClick();
         View d = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
         teken(d, "limietkeuze");
         zoek(d, "30 min").performClick();
         assertArrayEquals(new int[]{30, 30}, regels.limieten.get(INSTA));
@@ -400,6 +401,35 @@ public class BewakingTest {
         scherm(GroepActivity.class, new Intent().putExtra("nr", 0), v + "categorie");
         scherm(BlokActivity.class, new Intent(), v + "blok-nieuw");
         scherm(BlokActivity.class, new Intent().putExtra("nr", 0), v + "blok");
+    }
+
+    /** Tekent via de echte grafische kaartroute, waar de navigatiebalk de inhoud vervaagt. */
+    @Test public void glasbalkVervaagt() throws Exception {
+        voorbeeld();
+        HoofdActivity h = scherm(HoofdActivity.class, new Intent(), "leeg");
+        h.toonWeek(Meter.week(c));
+        h.kies(3);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+        View v = h.getWindow().getDecorView();
+        android.graphics.RenderNode n = new android.graphics.RenderNode("proef");
+        n.setPosition(0, 0, v.getWidth(), v.getHeight());
+        android.graphics.RecordingCanvas r = n.beginRecording();
+        assertTrue(r.isHardwareAccelerated());
+        v.draw(r);
+        n.endRecording();
+        try (android.media.ImageReader lezer = android.media.ImageReader.newInstance(v.getWidth(), v.getHeight(),
+                android.graphics.PixelFormat.RGBA_8888, 1)) {
+            android.graphics.HardwareRenderer hr = new android.graphics.HardwareRenderer();
+            hr.setSurface(lezer.getSurface());
+            hr.setContentRoot(n);
+            hr.createRenderRequest().setWaitForPresent(true).syncAndDraw();
+            android.media.Image beeld = lezer.acquireNextImage();
+            android.media.Image.Plane p = beeld.getPlanes()[0];
+            Bitmap b = Bitmap.createBitmap(p.getRowStride() / p.getPixelStride(), v.getHeight(), Bitmap.Config.ARGB_8888);
+            b.copyPixelsFromBuffer(p.getBuffer());
+            try (FileOutputStream o = new FileOutputStream("build/schermen/glas.png")) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
+            hr.destroy();
+        }
     }
 
     @Test public void schermenLicht() { alleSchermen("licht-"); }

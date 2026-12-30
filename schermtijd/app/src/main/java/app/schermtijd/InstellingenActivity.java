@@ -1,7 +1,6 @@
 package app.schermtijd;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.StatusBarManager;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -67,7 +66,7 @@ public class InstellingenActivity extends Activity {
             k.addView(Ui.keuzeRij(this, "Categorie", g.naam, v -> {
                 String[] n = new String[r.groepen.size()];
                 for (int i = 0; i < n.length; i++) n[i] = r.groepen.get(i).naam;
-                new AlertDialog.Builder(this).setTitle("Categorie voor de sneltegel")
+                Ui.dialoog(this).setTitle("Categorie voor de sneltegel")
                         .setItems(n, (d, i) -> { r.snel = n[i]; r.bewaar(); toon(); }).show();
             }));
             if (Build.VERSION.SDK_INT >= 33) k.addView(Ui.knop(this, "Tegel toevoegen", false, v ->
@@ -108,7 +107,7 @@ public class InstellingenActivity extends Activity {
                 s[i] = tekst.apply(opties[i]);
                 if (opties[i] == nu) sel = i;
             }
-            new AlertDialog.Builder(this).setTitle(naam).setSingleChoiceItems(s, sel, (d, i) -> {
+            Ui.dialoog(this).setTitle(naam).setSingleChoiceItems(s, sel, (d, i) -> {
                 zet.accept(opties[i]);
                 Regels.van(this).bewaar();
                 d.dismiss();

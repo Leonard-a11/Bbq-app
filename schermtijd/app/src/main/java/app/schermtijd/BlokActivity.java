@@ -1,6 +1,5 @@
 package app.schermtijd;
 
-import android.app.AlertDialog;
 import android.app.TimePickerDialog;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -99,7 +98,7 @@ public class BlokActivity extends BewerkActivity {
             l.addView(Ui.knop(this, "Categorie " + g.naam, false, v -> wissel(g.apps)), Ui.breed(this, 8));
         appLijst = Ui.kaart(this);
         l.addView(appLijst, Ui.breed(this, 8));
-        if (bestaand != null) Ui.balkknop(l, "Verwijderen", v -> new AlertDialog.Builder(this)
+        if (bestaand != null) Ui.balkknop(l, "Verwijderen", v -> Ui.dialoog(this)
                 .setMessage("Bloktijd " + bestaand.naam + " verwijderen?")
                 .setPositiveButton("Verwijderen", (d, x) -> { r.blokken.remove(bestaand); r.bewaar(); finish(); })
                 .setNegativeButton("Annuleren", null).show());
@@ -129,7 +128,7 @@ public class BlokActivity extends BewerkActivity {
 
     private void stijlDag(TextView d, int bit) {
         boolean aan = (w.dagen & bit) != 0;
-        d.setBackground(Ui.vlak(this, aan ? R.color.accent : R.color.lijn, 10));
+        d.setBackground(Ui.vlak(this, aan ? R.color.accent : R.color.vulling, 24));
         d.setTextColor(getColor(aan ? R.color.op_accent : R.color.zacht));
         d.setSelected(aan);
     }
