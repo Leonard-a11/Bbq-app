@@ -16,6 +16,9 @@ import java.time.ZoneId;
 
 /** Sluit de app (naar het startscherm) en legt er een scherm overheen dat uitlegt waarom. */
 class BlokScherm {
+    private static final String[] IDEE = {"loop even een rondje buiten", "drink een glas water", "bel iemand die je lang niet sprak",
+            "lees een paar bladzijden", "zet een muziekje op", "ruim één ding op", "rek je even uit"};
+
     private final Context c;
     private View scherm;
     private String app;
@@ -72,12 +75,12 @@ class BlokScherm {
 
         String kop = s.pauzeTot == Groep.TOT_AAN ? naam + " staat uit"
                 : s.dichtTot() > 0 ? naam + " is dicht tot " + Tijd.klok(s.dichtTot(), z)
-                : s.limiet == 0 ? naam + " is vandaag dicht" : "Je tijd voor " + naam + " is op";
+                : s.limiet == 0 ? naam + " is vandaag dicht" : "Je tijd voor " + (s.limietVan == null ? naam : s.limietVan) + " is op";
         String uitleg = s.pauzeTot == Groep.TOT_AAN ? "Je hebt " + s.pauzeVan + " uitgezet. Weer aanzetten kan in Schermtijd."
                 : s.pauzeTot > s.blokTot ? (s.pauzeVan == null ? "Time-out" : "Time-out voor " + s.pauzeVan)
                 : s.blok != null ? s.blok.naam + ", " + s.blok.tijden()
                 : s.limiet == 0 ? "Zo heb je het ingesteld."
-                : "Vandaag " + Tijd.duur(s.gebruikt) + " gebruikt van " + Tijd.duur(s.limiet) + ". Morgen kun je weer.";
+                : "Vandaag " + Tijd.duur(s.limietGebruikt) + " gebruikt van " + Tijd.duur(s.limiet) + ". Morgen kun je weer.";
         View k = Ui.tekst(t, kop, 26, R.color.tekst, true);
         k.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         l.addView(k, Ui.breed(t, 24));
@@ -85,14 +88,20 @@ class BlokScherm {
         u.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         l.addView(u, Ui.breed(t, 8));
 
+        View idee = Ui.tekst(t, "Idee: " + IDEE[(int) (Tijd.nu() / 60_000 % IDEE.length)], 16, R.color.tekst, false);
+        idee.setBackground(Ui.vlak(t, R.color.kaart, 14));
+        idee.setPadding(Ui.dp(t, 16), Ui.dp(t, 14), Ui.dp(t, 16), Ui.dp(t, 14));
+        idee.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        l.addView(idee, Ui.breed(t, 28));
+
         l.addView(Ui.knop(t, "Oké", true, x -> weg()), Ui.breed(t, 40));
         int nog = Regels.van(c).extraOver(id, Tijd.vandaag());
-        if (nog > 0) l.addView(Ui.knop(t, "Nog " + Regels.EXTRA_MIN + " minuten (kan vandaag nog " + nog + "×)", false, x -> {
+        if (nog > 0 && !s.streng) l.addView(Ui.knop(t, "Nog " + Regels.van(c).extraMin + " minuten (kan vandaag nog " + nog + "×)", false, x -> Slot.vraag(t, true, () -> {
             Regels.van(c).geefExtra(id, Tijd.nu(), Tijd.vandaag());
             weg();
             Intent terug = c.getPackageManager().getLaunchIntentForPackage(id);
             if (terug != null) c.startActivity(terug.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        }), Ui.breed(t, 12));
+        })), Ui.breed(t, 12));
         return l;
     }
 }

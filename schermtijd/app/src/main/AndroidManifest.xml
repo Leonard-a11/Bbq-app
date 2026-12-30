@@ -42,6 +42,16 @@
         <activity android:name=".GroepActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize|stateHidden" />
 
+        <activity android:name=".InstellingenActivity" android:exported="false" />
+
+        <service android:name=".SnelTegel" android:exported="true"
+            android:icon="@drawable/ic_melding" android:label="@string/app_naam"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <service android:name=".WaakService" android:exported="false"
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"

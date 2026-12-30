@@ -12,16 +12,19 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.NumberPicker;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
 import java.util.Set;
-import java.util.function.LongConsumer;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 /** Bouwstenen voor de schermen. */
 class Ui {
@@ -190,19 +193,84 @@ class Ui {
         b.show();
     }
 
-    /** Vraagt hoe lang een time-out duurt en geeft het eindmoment. */
-    static void vraagTimeout(Context c, String naam, LongConsumer klaar) {
-        int[] min = {15, 30, 60, 120, 240};
-        String[] keuze = new String[min.length + 1];
-        for (int i = 0; i < min.length; i++) keuze[i] = Tijd.limiet(min[i]);
-        keuze[min.length] = "Zelf kiezen…";
-        new AlertDialog.Builder(c).setTitle("Time-out voor " + naam)
-                .setItems(keuze, (d, i) -> {
-                    if (i < min.length) klaar.accept(Tijd.nu() + min[i] * 60_000L);
-                    else vraagDuur(c, "Time-out voor " + naam, "Hoe lang?", 45, "Starten", null,
-                            m -> { if (m > 0) klaar.accept(Tijd.nu() + m * 60_000L); });
-                })
-                .setNegativeButton("Annuleren", null).show();
+    interface Timeout { void start(long tot, boolean streng); }
+
+    /** Vraagt hoe lang een time-out duurt en of hij streng is. */
+    static void vraagTimeout(Context c, String naam, Timeout klaar) {
+        int[] min = {15, 30, 60, 120, 240, 0};
+        LinearLayout l = new LinearLayout(c);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(dp(c, 20), dp(c, 12), dp(c, 20), 0);
+        CheckBox streng = new CheckBox(c);
+        streng.setText("Streng: niet eerder te stoppen en geen extra tijd");
+        streng.setTextSize(15);
+        streng.setTextColor(c.getColor(R.color.tekst));
+        streng.setMinHeight(dp(c, 52));
+        AlertDialog d = new AlertDialog.Builder(c).setTitle("Time-out voor " + naam).setView(l)
+                .setNegativeButton("Annuleren", null).create();
+        LinearLayout rij = null;
+        for (int i = 0; i < min.length; i++) {
+            if (i % 3 == 0) l.addView(rij = rij(c), breed(c, i == 0 ? 0 : 8));
+            int m = min[i];
+            TextView k = knop(c, m == 0 ? "Anders" : duur(m), false, v -> {
+                d.dismiss();
+                if (m > 0) klaar.start(Tijd.nu() + m * 60_000L, streng.isChecked());
+                else vraagDuur(c, "Time-out voor " + naam, "Hoe lang?", 45, "Starten", null,
+                        x -> { if (x > 0) klaar.start(Tijd.nu() + x * 60_000L, streng.isChecked()); });
+            });
+            k.setPadding(0, 0, 0, 0);
+            LinearLayout.LayoutParams p = rest();
+            if (i % 3 > 0) p.setMarginStart(dp(c, 8));
+            rij.addView(k, p);
+        }
+        l.addView(streng, breed(c, 12));
+        d.show();
+    }
+
+    private static String duur(int min) { return Tijd.duur(min * 60_000L); }
+
+    /** Regel met links een naam en rechts de waarde; tikken wijzigt. */
+    static LinearLayout keuzeRij(Context c, String naam, String waarde, View.OnClickListener klik) {
+        LinearLayout r = rij(c);
+        r.setMinimumHeight(dp(c, 52));
+        r.setBackground(tikbaar(c, vlak(c, R.color.kaart, 8)));
+        r.addView(tekst(c, naam, 16, R.color.tekst, false), rest());
+        TextView w = tekst(c, waarde, 16, R.color.accent, true);
+        w.setPadding(dp(c, 12), 0, 0, 0);
+        r.addView(w);
+        r.setAccessibilityDelegate(alsKnop());
+        r.setOnClickListener(klik);
+        return r;
+    }
+
+    /** Regel om een daglimiet te kiezen; -1 = geen limiet. */
+    static LinearLayout limietRij(Context c, String dagen, int nu, Minuten kies) {
+        return keuzeRij(c, dagen, Tijd.limiet(nu), v -> Slot.vraag(c, () -> vraagDuur(c, dagen,
+                "Bij 0 uur en 0 min is het de hele dag dicht.", nu < 0 ? 60 : nu, "Bewaren", "Geen limiet", kies)));
+    }
+
+    /** Schakelaar die zo nodig eerst om de pincode vraagt. */
+    static Switch schakelaar(Context c, boolean aan, Consumer<Boolean> zet) {
+        Switch s = new Switch(c);
+        s.setChecked(aan);
+        boolean[] zelf = {false};
+        s.setOnCheckedChangeListener((v, nieuw) -> {
+            if (zelf[0]) return;
+            if (Slot.open(c)) {
+                zet.accept(nieuw);
+                return;
+            }
+            zelf[0] = true;
+            s.setChecked(!nieuw);
+            zelf[0] = false;
+            Slot.vraag(c, () -> {
+                zelf[0] = true;
+                s.setChecked(nieuw);
+                zelf[0] = false;
+                zet.accept(nieuw);
+            });
+        });
+        return s;
     }
 
     static int kleur(Regels.Status s) {
@@ -240,19 +308,40 @@ class Ui {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private long[] ms = {};
         private String[] dag = {};
+        private int gekozen;
+        private IntConsumer kies;
 
         Week(Context c) {
             super(c);
             p.setTextAlign(Paint.Align.CENTER);
         }
 
-        void zet(long[] ms, String[] dag) {
+        void zet(long[] ms, String[] dag, int gekozen, IntConsumer kies) {
+            this.gekozen = gekozen;
+            this.kies = kies;
             this.ms = ms;
             this.dag = dag;
             StringBuilder s = new StringBuilder("Gebruik per dag: ");
             for (int i = 0; i < ms.length; i++) s.append(dag[i]).append(' ').append(Tijd.duur(ms[i])).append(", ");
             setContentDescription(s);
             invalidate();
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent e) {
+            if (kies == null || ms.length == 0) return false;
+            if (e.getAction() == MotionEvent.ACTION_UP) {
+                gekozen = Math.max(0, Math.min(ms.length - 1, (int) (e.getX() * ms.length / getWidth())));
+                performClick();
+            }
+            return true;
+        }
+
+        @Override
+        public boolean performClick() {
+            super.performClick();
+            if (kies != null) kies.accept(gekozen);
+            return true;
         }
 
         private static String kort(long ms) {
@@ -269,7 +358,7 @@ class Ui {
             for (long m : ms) max = Math.max(max, m);
             p.setTextSize(12 * getResources().getDisplayMetrics().scaledDensity);
             for (int i = 0; i < ms.length; i++) {
-                boolean vandaag = i == ms.length - 1;
+                boolean vandaag = i == gekozen;
                 float x = vak * (i + .5f), h = Math.max(dp(getContext(), 2), hoog * ms[i] / max), r = dp(getContext(), 4);
                 p.setColor(getContext().getColor(vandaag ? R.color.accent : R.color.zacht));
                 p.setAlpha(vandaag ? 255 : 110);

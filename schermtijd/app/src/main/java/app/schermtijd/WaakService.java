@@ -28,7 +28,6 @@ import java.util.Set;
 public class WaakService extends Service {
     private static final String STIL = "stand", ALARM = "waarschuwing";
     private static final int ID_STAND = 1, ID_WAARSCHUWING = 2;
-    private static final long WAARSCHUW = 5 * 60_000L;
 
     private final Handler klok = new Handler(Looper.getMainLooper());
     private final Set<String> gewaarschuwd = new HashSet<>();
@@ -70,6 +69,7 @@ public class WaakService extends Service {
             else {
                 klok.removeCallbacks(tik);
                 blokScherm.weg();
+                Slot.dicht();
             }
         }
     };
@@ -144,15 +144,15 @@ public class WaakService extends Service {
         String nuOpen = null;
         for (String app : open) {
             if (app.equals(getPackageName()) || app.equals(Meter.thuis()) || !regels.heeftRegel(app)) continue;
-            Regels.Status s = regels.status(app, gebruik.getOrDefault(app, 0L), nu, z);
+            Regels.Status s = regels.status(app, gebruik, nu, z);
             if (s.over == Regels.Status.ONBEPERKT) continue;
             if (s.geblokkeerd) {
                 if (!blokScherm.zichtbaar()) blokScherm.toon(app, s);
                 continue;
             }
             nuOpen = app;
-            if (s.over <= WAARSCHUW && !s.extra) {
-                boolean doorLimiet = s.limiet >= 0 && s.limiet - s.gebruikt <= s.over;
+            if (s.over <= regels.waarschuwMin * 60_000L && !s.extra) {
+                boolean doorLimiet = s.limiet >= 0 && s.limiet - s.limietGebruikt <= s.over;
                 String sleutel = app + (doorLimiet ? "|" + Tijd.vandaag() + "|" + s.limiet : "|" + s.straksVan);
                 if (gewaarschuwd.add(sleutel)) waarschuw(app, s, doorLimiet, z);
             }
@@ -175,8 +175,8 @@ public class WaakService extends Service {
         if (open != null) {
             Regels.Status s = open.status;
             kop = open.naam + ": " + Tijd.stand(s, z);
-            tekst = Tijd.duur(s.gebruikt) + (s.limiet > 0 ? " van " + Tijd.duur(s.limiet) + " gebruikt" : " vandaag");
-            if (s.limiet > 0) procent = (int) Math.max(0, 100 - 100 * s.gebruikt / s.limiet);
+            tekst = Tijd.gebruik(s);
+            if (s.limiet > 0) procent = (int) Math.max(0, 100 - 100 * s.limietGebruikt / s.limiet);
         } else if (!l.isEmpty()) {
             kop = l.get(0).naam + ": " + l.get(0).tekst;
             StringBuilder rest = new StringBuilder();
@@ -209,9 +209,9 @@ public class WaakService extends Service {
         getSystemService(NotificationManager.class).notify(ID_WAARSCHUWING, new Notification.Builder(this, ALARM)
                 .setSmallIcon(R.drawable.ic_melding).setColor(getColor(R.color.let_op))
                 .setContentTitle(Apps.naam(this, app) + ": nog " + Tijd.over(s.over))
-                .setContentText(doorLimiet ? "Daarna is je tijd voor vandaag op."
+                .setContentText(doorLimiet ? (s.limietVan == null ? "Daarna is je tijd voor vandaag op." : "Daarna is je tijd voor " + s.limietVan + " vandaag op.")
                         : "Om " + Tijd.klok(s.straksVan, z) + " begint " + s.straks.naam + ".")
-                .setAutoCancel(true).setTimeoutAfter(WAARSCHUW)
+                .setAutoCancel(true).setTimeoutAfter(5 * 60_000L)
                 .setContentIntent(opent(AppActivity.voor(this, app), 1))
                 .build());
     }

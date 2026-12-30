@@ -241,8 +241,35 @@ public class BewakingTest {
         assertEquals(1000, WaakService.wacht(Stand.metRegel(c)));
     }
 
+    @Test public void strengeTimeoutIsNietTeStoppen() {
+        regels.zetPauze(INSTA, nu + 10 * MIN, true);
+        open(INSTA, nu);
+        service();
+        assertNull(zoek(bovenste(), "Nog 5 minuten"));
+        regels.zetPauze(INSTA, 0, false);
+        assertTrue(regels.heeftPauze(INSTA, nu));
+        assertFalse(regels.heeftPauze(INSTA, nu + 10 * MIN));
+    }
+
+    @Test public void pincodeVoorExtraTijd() {
+        regels.pin = Slot.maak("1234");
+        regels.zetLimiet(INSTA, 0, 0);
+        open(INSTA, nu);
+        service();
+        Slot.dicht();
+        zoek(bovenste(), "Nog 5 minuten").performClick();
+        assertEquals("nog niets gegeven", 3, regels.extraOver(INSTA, Tijd.vandaag()));
+        android.app.AlertDialog d = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        android.widget.EditText e = (android.widget.EditText) d.getCurrentFocus();
+        e.setText("1234");
+        d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(2, regels.extraOver(INSTA, Tijd.vandaag()));
+        assertFalse(Slot.klopt(regels.pin, "1235"));
+    }
+
     @Test public void timeoutLooptVanzelfAf() {
-        regels.zetPauze("nl.yt", nu + 2 * MIN);
+        regels.zetPauze("nl.yt", nu + 2 * MIN, false);
         open("nl.yt", nu);
         service();
         assertEquals(1, aantalSchermen());
@@ -280,6 +307,7 @@ public class BewakingTest {
         Apps.lijst = Apps.lees(c);
         Groep g1 = new Groep();
         g1.naam = "Socials";
+        g1.limiet = new int[]{90, 90};
         g1.apps.add(INSTA);
         g1.apps.add("nl.app");
         regels.groepen.add(g1);
@@ -326,6 +354,11 @@ public class BewakingTest {
         h.kies(2);
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
         teken(h.getWindow().getDecorView(), v + "bloktijden");
+        h.toonWeek(Meter.week(c));
+        h.kies(3);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+        teken(h.getWindow().getDecorView(), v + "inzicht");
+        scherm(InstellingenActivity.class, new Intent(), v + "instellingen");
         AppActivity a = scherm(AppActivity.class, AppActivity.voor(c, INSTA), v + "app");
         a.toonWeek(Meter.week(c));
         teken(a.getWindow().getDecorView(), v + "app");

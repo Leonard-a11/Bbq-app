@@ -58,7 +58,9 @@ class Toegang {
                 .putExtra(Settings.EXTRA_APP_PACKAGE, c.getPackageName()));
     }
 
+    static Intent appInfoIntent(Context c) { return met(c, Settings.ACTION_APPLICATION_DETAILS_SETTINGS); }
+
     static void appInfo(Context c) {
-        c.startActivity(met(c, Settings.ACTION_APPLICATION_DETAILS_SETTINGS));
+        c.startActivity(appInfoIntent(c));
     }
 }

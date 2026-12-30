@@ -34,6 +34,12 @@ class Tijd {
         return Blok.klok(l.getHour() * 60 + l.getMinute());
     }
 
+    /** "38 min van 45 min gebruikt", of zonder limiet "38 min vandaag". */
+    static String gebruik(Regels.Status s) {
+        if (s.limiet <= 0) return duur(s.gebruikt) + " vandaag";
+        return duur(s.limietGebruikt) + " van " + duur(s.limiet) + (s.limietVan == null ? " gebruikt" : " voor " + s.limietVan);
+    }
+
     /** Korte stand: "nog 25 min", "op", "dicht tot 07:00". */
     static String stand(Regels.Status s, ZoneId z) {
         if (s.geblokkeerd) return s.pauzeTot == Groep.TOT_AAN ? "uit" : s.dichtTot() > 0 ? "dicht tot " + klok(s.dichtTot(), z) : s.limiet == 0 ? "dicht" : "op";

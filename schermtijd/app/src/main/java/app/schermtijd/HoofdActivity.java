@@ -35,9 +35,13 @@ public class HoofdActivity extends Activity {
         @Override public void run() { ververs(); klok.postDelayed(this, 1000); }
     };
     private final Lijst lijst = new Lijst();
-    private TextView totaal, tabApps, tabGroep, tabBlok;
+    private TextView totaal, vergelijk;
+    private final ImageView[] navIcoon = new ImageView[4];
+    private final TextView[] navTekst = new TextView[4];
+    private Inzicht inzicht;
+    private long gemiddeld = -1;
     private LinearLayout toegang, blokken, groepen;
-    private View appsDeel, groepDeel, blokDeel;
+    private View appsDeel, groepDeel, blokDeel, inzichtDeel;
     private EditText zoek;
     private int tab;
     private boolean hadToegang;
@@ -51,26 +55,26 @@ public class HoofdActivity extends Activity {
         l.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 16), 0);
         l.setFocusableInTouchMode(true);
 
-        l.addView(Ui.tekst(this, "Vandaag", 14, R.color.zacht, false));
+        LinearLayout top = Ui.rij(this);
+        LinearLayout cijfers = new LinearLayout(this);
+        cijfers.setOrientation(LinearLayout.VERTICAL);
+        cijfers.addView(Ui.tekst(this, "Vandaag", 14, R.color.zacht, false));
         totaal = Ui.tekst(this, "", 32, R.color.tekst, true);
-        l.addView(totaal);
+        cijfers.addView(totaal);
+        vergelijk = Ui.tekst(this, "", 14, R.color.zacht, false);
+        cijfers.addView(vergelijk);
+        top.addView(cijfers, Ui.rest());
+        ImageView instel = new ImageView(this);
+        instel.setImageResource(R.drawable.nav_instel);
+        instel.setColorFilter(getColor(R.color.tekst));
+        instel.setScaleType(ImageView.ScaleType.CENTER);
+        instel.setContentDescription("Instellingen");
+        instel.setBackground(Ui.tikbaar(this, Ui.vlak(this, R.color.kaart, 24)));
+        instel.setOnClickListener(v -> Slot.start(this, new Intent(this, InstellingenActivity.class)));
+        top.addView(instel, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
+        l.addView(top);
         toegang = Ui.kaart(this);
         l.addView(toegang, Ui.breed(this, 12));
-
-        LinearLayout tabs = Ui.rij(this);
-        tabs.setBackground(Ui.vlak(this, R.color.lijn, 12));
-        tabs.setPadding(Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3));
-        tabApps = Ui.knop(this, "Apps", false, v -> kies(0));
-        tabGroep = Ui.knop(this, "Categorieën", false, v -> kies(1));
-        tabBlok = Ui.knop(this, "Bloktijden", false, v -> kies(2));
-        for (TextView t : new TextView[]{tabApps, tabGroep, tabBlok}) {
-            t.setTextSize(15);
-            t.setPadding(0, 0, 0, 0);
-        }
-        tabs.addView(tabApps, Ui.rest());
-        tabs.addView(tabGroep, Ui.rest());
-        tabs.addView(tabBlok, Ui.rest());
-        l.addView(tabs, Ui.breed(this, 12));
 
         LinearLayout apps = new LinearLayout(this);
         apps.setOrientation(LinearLayout.VERTICAL);
@@ -108,9 +112,54 @@ public class HoofdActivity extends Activity {
         blokken = new LinearLayout(this);
         blokDeel = deel(l, blokken);
 
-        Ui.randen(l);
-        setContentView(l);
-        kies(b == null ? 0 : b.getInt("tab"));
+        LinearLayout inzichtKolom = new LinearLayout(this);
+        inzichtDeel = deel(l, inzichtKolom);
+        inzicht = new Inzicht(this, inzichtKolom);
+
+        LinearLayout nav = Ui.rij(this);
+        nav.setBackgroundColor(getColor(R.color.kaart));
+        navKnop(nav, 0, "Apps", R.drawable.nav_apps);
+        navKnop(nav, 1, "Categorieën", R.drawable.nav_groep);
+        navKnop(nav, 2, "Bloktijden", R.drawable.nav_blok);
+        navKnop(nav, 3, "Inzicht", R.drawable.nav_inzicht);
+
+        LinearLayout buiten = new LinearLayout(this);
+        buiten.setOrientation(LinearLayout.VERTICAL);
+        buiten.addView(l, new LinearLayout.LayoutParams(-1, 0, 1));
+        buiten.addView(nav, new LinearLayout.LayoutParams(-1, -2));
+        int rand = Ui.dp(this, 16), boven = Ui.dp(this, 12);
+        buiten.setOnApplyWindowInsetsListener((v, i) -> {
+            int links = i.getSystemWindowInsetLeft(), rechts = i.getSystemWindowInsetRight(), onder = i.getSystemWindowInsetBottom();
+            // Met het toetsenbord open is er geen plek voor de navigatie.
+            boolean toetsen = onder > Ui.dp(this, 150);
+            l.setPadding(rand + links, boven + i.getSystemWindowInsetTop(), rand + rechts, toetsen ? onder : 0);
+            nav.setVisibility(toetsen ? View.GONE : View.VISIBLE);
+            nav.setPadding(links, 0, rechts, onder);
+            return i;
+        });
+        setContentView(buiten);
+        kies(b == null ? getIntent().getIntExtra("tab", 0) : b.getInt("tab"));
+    }
+
+    private void navKnop(LinearLayout nav, int nr, String naam, int icoon) {
+        LinearLayout k = new LinearLayout(this);
+        k.setOrientation(LinearLayout.VERTICAL);
+        k.setGravity(android.view.Gravity.CENTER);
+        k.setMinimumHeight(Ui.dp(this, 64));
+        k.setBackground(Ui.tikbaar(this, Ui.vlak(this, R.color.kaart, 0)));
+        ImageView i = new ImageView(this);
+        i.setImageResource(icoon);
+        k.addView(i, new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)));
+        TextView t = Ui.tekst(this, naam, 12, R.color.zacht, true);
+        t.setSingleLine();
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+        p.topMargin = Ui.dp(this, 4);
+        k.addView(t, p);
+        k.setAccessibilityDelegate(Ui.alsKnop());
+        k.setOnClickListener(v -> kies(nr));
+        nav.addView(k, Ui.rest());
+        navIcoon[nr] = i;
+        navTekst[nr] = t;
     }
 
     private View deel(LinearLayout l, LinearLayout kolom) {
@@ -133,7 +182,7 @@ public class HoofdActivity extends Activity {
         super.onResume();
         toonBlokken();
         groepStand = "";
-        Apps.laad(this, this::ververs);
+        Apps.laad(this, () -> { ververs(); laadWeek(); });
         tik.run();
     }
 
@@ -145,18 +194,31 @@ public class HoofdActivity extends Activity {
 
     void kies(int nr) {
         tab = nr;
-        View[] deel = {appsDeel, groepDeel, blokDeel};
-        TextView[] knop = {tabApps, tabGroep, tabBlok};
-        for (int i = 0; i < 3; i++) {
+        View[] deel = {appsDeel, groepDeel, blokDeel, inzichtDeel};
+        for (int i = 0; i < 4; i++) {
+            int kleur = getColor(i == nr ? R.color.accent : R.color.zacht);
             deel[i].setVisibility(i == nr ? View.VISIBLE : View.GONE);
-            stijlTab(knop[i], i == nr);
+            navIcoon[i].setColorFilter(kleur);
+            navTekst[i].setTextColor(kleur);
+            ((View) navTekst[i].getParent()).setSelected(i == nr);
         }
     }
 
-    private void stijlTab(TextView t, boolean aan) {
-        t.setBackground(aan ? Ui.vlak(this, R.color.kaart, 10) : null);
-        t.setTextColor(getColor(aan ? R.color.tekst : R.color.zacht));
-        t.setSelected(aan);
+    private void laadWeek() {
+        if (!Toegang.gebruik(this)) return;
+        android.content.Context c = getApplicationContext();
+        new Thread(() -> {
+            Teller t = Meter.week(c);
+            klok.post(() -> toonWeek(t));
+        }).start();
+    }
+
+    void toonWeek(Teller t) {
+        inzicht.zet(t);
+        long[] ms = new long[7];
+        for (int i = 0; i < 7; i++) for (Apps.App a : Apps.lijst) ms[i] += t.dagen.get(i).getOrDefault(a.id, 0L);
+        gemiddeld = Inzicht.gemiddeld(ms);
+        ververs();
     }
 
     void ververs() {
@@ -171,6 +233,7 @@ public class HoofdActivity extends Activity {
         lijst.bereken();
         toonGroepen();
         totaal.setText(Tijd.duur(lijst.totaal));
+        vergelijk.setText(Meter.ontgrendeld() + "× ontgrendeld" + (gemiddeld < 0 ? "" : " · gemiddeld " + Tijd.duur(gemiddeld)));
     }
 
     // --- toestemmingen ---
@@ -234,19 +297,21 @@ public class HoofdActivity extends Activity {
         if (r.groepen.isEmpty()) {
             groepen.addView(Ui.tekst(this, "Zet apps bij elkaar in een categorie om ze in één keer uit te zetten.",
                     15, R.color.zacht, false), Ui.breed(this, 16));
-            groepen.addView(Ui.knop(this, "Categorie Socials maken", true, v -> startActivity(
+            groepen.addView(Ui.knop(this, "Categorie Socials maken", true, v -> Slot.start(this,
                     new Intent(this, GroepActivity.class).putExtra("socials", true))), Ui.breed(this, 12));
         }
         groepen.addView(Ui.knop(this, "Categorie toevoegen", !r.groepen.isEmpty(),
-                v -> startActivity(new Intent(this, GroepActivity.class))), Ui.breed(this, r.groepen.isEmpty() ? 8 : 16));
+                v -> Slot.start(this, new Intent(this, GroepActivity.class))), Ui.breed(this, r.groepen.isEmpty() ? 8 : 16));
     }
 
     private String tekst(Groep g, Map<String, Long> gebruik, long nu) {
         if (g.uitTot == Groep.TOT_AAN) return "Staat uit";
-        if (g.uit(nu)) return "Time-out tot " + Tijd.klok(g.uitTot, ZoneId.systemDefault());
+        if (g.uit(nu)) return (g.streng ? "Strenge time-out tot " : "Time-out tot ") + Tijd.klok(g.uitTot, ZoneId.systemDefault());
         if (g == Regels.van(this).alles) return "Behalve bellen en instellingen";
-        long t = 0;
-        for (String a : g.apps) t += gebruik.getOrDefault(a, 0L);
+        long t = g.gebruikt(gebruik);
+        int lim = g.limiet(Tijd.vandaag());
+        if (lim >= 0) return t >= lim * 60_000L ? "Limiet van " + Tijd.duur(lim * 60_000L) + " is op"
+                : "Samen nog " + Tijd.over(lim * 60_000L - t) + " van " + Tijd.duur(lim * 60_000L);
         return g.apps.size() + (g.apps.size() == 1 ? " app" : " apps") + " · " + Tijd.duur(t) + " vandaag";
     }
 
@@ -260,34 +325,46 @@ public class HoofdActivity extends Activity {
         links.addView(Ui.tekst(this, g.naam, 18, R.color.tekst, true));
         links.addView(Ui.tekst(this, tekst(g, gebruik, nu), 14, uit ? R.color.rood : R.color.zacht, uit));
         kop.addView(links, Ui.rest());
-        if (nr >= 0) {
+        boolean vast = uit && g.streng;
+        if (nr >= 0 && !vast) {
             TextView w = Ui.tekst(this, "Wijzigen", 15, R.color.accent, true);
             w.setMinHeight(Ui.dp(this, 48));
             w.setGravity(android.view.Gravity.CENTER);
             w.setPadding(Ui.dp(this, 12), 0, 0, 0);
             w.setAccessibilityDelegate(Ui.alsKnop());
-            w.setOnClickListener(v -> startActivity(new Intent(this, GroepActivity.class).putExtra("nr", nr)));
+            w.setOnClickListener(v -> Slot.start(this, new Intent(this, GroepActivity.class).putExtra("nr", nr)));
             kop.addView(w);
         }
         k.addView(kop);
+        int lim = g.limiet(Tijd.vandaag());
+        if (lim > 0 && !uit) {
+            float over = 1 - g.gebruikt(gebruik) / (lim * 60_000f);
+            Ui.Balk balk = new Ui.Balk(this);
+            balk.zet(over, over <= 0 ? R.color.rood : over < .2f ? R.color.let_op : R.color.accent);
+            LinearLayout.LayoutParams p = Ui.breed(this, 10);
+            p.height = Ui.dp(this, 6);
+            k.addView(balk, p);
+        }
         LinearLayout knoppen = Ui.rij(this);
-        if (uit) knoppen.addView(Ui.knop(this, "Weer aanzetten", true, v -> zet(r, g, 0)), Ui.rest());
+        if (uit) {
+            if (!vast) knoppen.addView(Ui.knop(this, "Weer aanzetten", true, v -> Slot.vraag(this, () -> zet(r, g, 0, false))), Ui.rest());
+        }
         else {
             knoppen.addView(Ui.knop(this, "Time-out", false,
-                    v -> Ui.vraagTimeout(this, g.naam, tot -> zet(r, g, tot))), Ui.rest());
+                    v -> Ui.vraagTimeout(this, g.naam, (tot, streng) -> zet(r, g, tot, streng))), Ui.rest());
             if (nr >= 0) {
                 LinearLayout.LayoutParams p = Ui.rest();
                 p.setMarginStart(Ui.dp(this, 8));
-                knoppen.addView(Ui.knop(this, "Uitzetten", false, v -> zet(r, g, Groep.TOT_AAN)), p);
+                knoppen.addView(Ui.knop(this, "Uitzetten", false, v -> zet(r, g, Groep.TOT_AAN, false)), p);
             }
         }
         k.addView(knoppen, Ui.breed(this, 12));
         groepen.addView(k, Ui.breed(this, groepen.getChildCount() == 0 ? 12 : 8));
     }
 
-    private void zet(Regels r, Groep g, long tot) {
+    private void zet(Regels r, Groep g, long tot, boolean streng) {
         if (g == r.alles && tot != 0) g.apps = Apps.zonderVaste(this);
-        r.zetGroep(g, tot);
+        r.zetGroep(g, tot, streng);
         ververs();
     }
 
@@ -312,18 +389,16 @@ public class HoofdActivity extends Activity {
             links.addView(Ui.tekst(this, b.dagTekst() + " · " + b.apps.size() + (b.apps.size() == 1 ? " app" : " apps"),
                     14, R.color.zacht, false));
             rij.addView(links, Ui.rest());
-            Switch s = new Switch(this);
-            s.setChecked(b.aan);
+            Switch s = Ui.schakelaar(this, b.aan, aan -> { b.aan = aan; r.bewaar(); });
             s.setContentDescription(b.naam + " aan of uit");
             s.setMinHeight(Ui.dp(this, 48));
-            s.setOnCheckedChangeListener((v, aan) -> { b.aan = aan; r.bewaar(); });
             rij.addView(s);
             k.addView(rij);
-            k.setOnClickListener(v -> startActivity(new Intent(this, BlokActivity.class).putExtra("nr", nr)));
+            k.setOnClickListener(v -> Slot.start(this, new Intent(this, BlokActivity.class).putExtra("nr", nr)));
             blokken.addView(k, Ui.breed(this, i == 0 ? 12 : 8));
         }
         blokken.addView(Ui.knop(this, "Bloktijd toevoegen", true,
-                v -> startActivity(new Intent(this, BlokActivity.class))), Ui.breed(this, 16));
+                v -> Slot.start(this, new Intent(this, BlokActivity.class))), Ui.breed(this, 16));
     }
 
     // --- lijst met apps ---
@@ -345,7 +420,7 @@ public class HoofdActivity extends Activity {
                 long g = gebruik.getOrDefault(a.id, 0L);
                 totaal += g;
                 if (!a.naam.toLowerCase(Locale.ROOT).contains(q)) continue;
-                status.put(a.id, r.status(a.id, g, nu, ZoneId.systemDefault()));
+                status.put(a.id, r.status(a.id, gebruik, nu, ZoneId.systemDefault()));
                 apps.add(a);
             }
             // Eerst apps met een regel (minste tijd over bovenaan), dan de rest op gebruik.
@@ -370,13 +445,13 @@ public class HoofdActivity extends Activity {
             boolean regel = s.over != Regels.Status.ONBEPERKT;
             r.over.setText(Tijd.stand(s, ZoneId.systemDefault()));
             r.over.setTextColor(getColor(Ui.kleur(s)));
-            String sub = Tijd.duur(s.gebruikt) + (s.limiet > 0 ? " van " + Tijd.duur(s.limiet) + " gebruikt" : " vandaag");
+            String sub = Tijd.gebruik(s);
             if (s.extra) sub += " · extra tijd";
             else if (regel && !s.geblokkeerd && s.limiet >= 0 && s.straks != null)
                 sub += " · dicht om " + Blok.klok(s.straks.van);
             r.sub.setText(sub);
             r.balk.setVisibility(s.limiet > 0 ? View.VISIBLE : View.GONE);
-            if (s.limiet > 0) r.balk.zet(s.geblokkeerd ? 0 : 1 - s.gebruikt / (float) s.limiet, Ui.kleur(s));
+            if (s.limiet > 0) r.balk.zet(s.geblokkeerd ? 0 : 1 - s.limietGebruikt / (float) s.limiet, Ui.kleur(s));
             return r.kaart;
         }
     }

@@ -9,7 +9,9 @@ import org.json.JSONObject;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -19,7 +21,12 @@ import java.util.Set;
 
 /** Alle ingestelde limieten en bloktijden, plus de extra tijd van vandaag. */
 class Regels {
-    static final int EXTRA_MIN = 5, EXTRA_KEER = 3;
+    int extraMin = 5, extraKeerMax = 3, waarschuwMin = 5;
+    /** Zout en hash van de pincode, of leeg. */
+    String pin = "";
+    /** Naam van de categorie onder de sneltegel. */
+    String snel = "";
+    private String reeksBegin = "";
 
     /** Minuten per dag: [ma t/m vr, za en zo]; -1 = geen limiet. */
     final Map<String, int[]> limieten = new HashMap<>();
@@ -30,6 +37,7 @@ class Regels {
     { alles.naam = "Alle apps"; }
     /** Time-out per losse app: tot wanneer. */
     private final Map<String, Long> pauzeTot = new HashMap<>();
+    private final Set<String> pauzeStreng = new HashSet<>();
     private final Map<String, Long> vrijTot = new HashMap<>();
     private final Map<String, Integer> extraKeer = new HashMap<>();
     private String extraDag = "";
@@ -47,6 +55,7 @@ class Regels {
             } catch (JSONException e) {
                 throw new IllegalStateException("Instellingen onleesbaar", e);
             }
+            if (een.reeksBegin.isEmpty()) een.bewaar();
         }
         return een;
     }
@@ -64,21 +73,41 @@ class Regels {
 
     // --- time-out ---
 
-    void zetPauze(String app, long tot) {
+    void zetPauze(String app, long tot, boolean streng) {
+        if (tot == 0 && pauzeIsStreng(app, Tijd.nu())) return;
         if (tot == 0) pauzeTot.remove(app);
         else pauzeTot.put(app, tot);
+        if (streng) pauzeStreng.add(app); else pauzeStreng.remove(app);
         vrijTot.remove(app);
         bewaar();
     }
 
+    boolean pauzeIsStreng(String app, long nu) { return pauzeStreng.contains(app) && heeftPauze(app, nu); }
+
     boolean heeftPauze(String app, long nu) { return pauzeTot.getOrDefault(app, 0L) > nu; }
 
     /** tot: een moment, Groep.TOT_AAN, of 0 om weer aan te zetten. */
-    void zetGroep(Groep g, long tot) {
+    void zetGroep(Groep g, long tot) { zetGroep(g, tot, false); }
+
+    void zetGroep(Groep g, long tot, boolean streng) {
+        if (tot == 0 && g.streng && g.uit(Tijd.nu())) return;
+        g.streng = streng;
         g.uitTot = tot;
         // Een nieuwe time-out gaat meteen in, ook als er nog extra tijd liep.
         if (tot != 0) vrijTot.keySet().removeAll(g.apps);
         bewaar();
+    }
+
+    /** Dagen achter elkaar zonder extra tijd, vandaag niet meegeteld. */
+    int reeks(LocalDate vandaag) {
+        LocalDate begin = reeksBegin.isEmpty() ? vandaag : LocalDate.parse(reeksBegin);
+        if (!extraDag.isEmpty() && !LocalDate.parse(extraDag).isBefore(begin)) begin = LocalDate.parse(extraDag).plusDays(1);
+        return (int) Math.max(0, ChronoUnit.DAYS.between(begin, vandaag));
+    }
+
+    Groep snelGroep() {
+        for (Groep g : groepen) if (g.naam.equals(snel)) return g;
+        return groepen.isEmpty() ? null : groepen.get(0);
     }
 
     List<Groep> groepenUit(long nu) {
@@ -92,6 +121,7 @@ class Regels {
     boolean heeftRegel(String app) {
         if (limieten.containsKey(app) || heeftPauze(app, Tijd.nu())) return true;
         for (Groep g : groepenUit(Tijd.nu())) if (g.apps.contains(app)) return true;
+        for (Groep g : groepen) if (g.heeftLimiet() && g.apps.contains(app)) return true;
         for (Blok b : blokken) if (b.aan && b.apps.contains(app)) return true;
         return false;
     }
@@ -100,13 +130,14 @@ class Regels {
         Set<String> s = new HashSet<>(limieten.keySet());
         for (Blok b : blokken) if (b.aan) s.addAll(b.apps);
         for (Groep g : groepenUit(Tijd.nu())) s.addAll(g.apps);
+        for (Groep g : groepen) if (g.heeftLimiet()) s.addAll(g.apps);
         for (String a : pauzeTot.keySet()) if (heeftPauze(a, Tijd.nu())) s.add(a);
         return s;
     }
 
     int extraOver(String app, LocalDate dag) {
-        if (!dag.toString().equals(extraDag)) return EXTRA_KEER;
-        return EXTRA_KEER - extraKeer.getOrDefault(app, 0);
+        if (!dag.toString().equals(extraDag)) return extraKeerMax;
+        return Math.max(0, extraKeerMax - extraKeer.getOrDefault(app, 0));
     }
 
     boolean geefExtra(String app, long nu, LocalDate dag) {
@@ -116,7 +147,7 @@ class Regels {
             extraDag = dag.toString();
         }
         extraKeer.merge(app, 1, Integer::sum);
-        vrijTot.put(app, nu + EXTRA_MIN * 60_000L);
+        vrijTot.put(app, nu + extraMin * 60_000L);
         bewaar();
         return true;
     }
@@ -125,8 +156,11 @@ class Regels {
     static class Status {
         static final long ONBEPERKT = Long.MAX_VALUE;
         long gebruikt;
-        /** Daglimiet in ms, of -1. */
-        long limiet = -1;
+        /** Krapste daglimiet in ms (of -1), wat daarvan gebruikt is, en van welke categorie (null = eigen limiet). */
+        long limiet = -1, limietGebruikt;
+        String limietVan;
+        /** Strenge time-out: extra tijd telt niet. */
+        boolean streng;
         /** Het blok dat nu loopt (of null) en wanneer alle aansluitende blokken voorbij zijn. */
         Blok blok;
         long blokTot;
@@ -143,17 +177,32 @@ class Regels {
         /** Einde van bloktijd en time-out samen; 0 = geen van beide. */
         long dichtTot() { return Math.max(blokTot, pauzeTot); }
 
-        boolean limietOp() { return limiet >= 0 && gebruikt >= limiet; }
+        boolean limietOp() { return limiet >= 0 && limietGebruikt >= limiet; }
     }
 
     Status status(String app, long gebruikt, long nu, ZoneId z) {
+        return status(app, Collections.singletonMap(app, gebruikt), nu, z);
+    }
+
+    Status status(String app, Map<String, Long> gebruik, long nu, ZoneId z) {
         Status s = new Status();
         LocalDate dag = Teller.datum(nu, z);
-        s.gebruikt = gebruikt;
+        s.gebruikt = s.limietGebruikt = gebruik.getOrDefault(app, 0L);
         int min = limiet(app, dag);
         if (min >= 0) {
             s.limiet = min * 60_000L;
-            s.over = Math.max(0, s.limiet - gebruikt);
+            s.over = Math.max(0, s.limiet - s.gebruikt);
+        }
+        for (Groep g : groepen) {
+            int m = g.limiet(dag);
+            if (m < 0 || !g.apps.contains(app)) continue;
+            long samen = g.gebruikt(gebruik), over = Math.max(0, m * 60_000L - samen);
+            if (over < s.over) {
+                s.limiet = m * 60_000L;
+                s.limietGebruikt = samen;
+                s.limietVan = g.naam;
+                s.over = over;
+            }
         }
         for (Blok b : blokken) {
             if (!b.apps.contains(app)) continue;
@@ -169,6 +218,8 @@ class Regels {
             }
         }
         if (heeftPauze(app, nu)) s.pauzeTot = pauzeTot.get(app);
+        s.streng = pauzeIsStreng(app, nu);
+        for (Groep g : groepenUit(nu)) if (g.streng && g.apps.contains(app)) s.streng = true;
         for (Groep g : groepenUit(nu))
             if (g.apps.contains(app) && g.uitTot > s.pauzeTot) {
                 s.pauzeTot = g.uitTot;
@@ -179,7 +230,7 @@ class Regels {
 
         long vrij = vrijTot.getOrDefault(app, 0L);
         // Bovengrens: na het terugzetten van de klok mag extra tijd niet uren duren.
-        if (s.over < vrij - nu && vrij - nu <= EXTRA_MIN * 60_000L) {
+        if (!s.streng && s.over < vrij - nu && vrij - nu <= extraMin * 60_000L) {
             s.extra = true;
             s.over = vrij - nu;
         }
@@ -190,6 +241,7 @@ class Regels {
     // --- opslag ---
 
     void bewaar() {
+        if (reeksBegin.isEmpty() && !appsMetRegel().isEmpty()) reeksBegin = Tijd.vandaag().toString();
         if (opslag == null) return;
         opslag.edit().putString("regels", schrijf().toString()).apply();
         WaakService.kijkNu();
@@ -210,6 +262,8 @@ class Regels {
             for (Groep g : groepen) gr.put(groep(g));
             JSONObject pz = new JSONObject();
             for (Map.Entry<String, Long> e : pauzeTot.entrySet()) pz.put(e.getKey(), e.getValue());
+            o.put("pauzeStreng", new JSONArray(pauzeStreng)).put("extraMin", extraMin).put("extraKeerMax", extraKeerMax)
+                    .put("waarschuwMin", waarschuwMin).put("pin", pin).put("snel", snel).put("reeksBegin", reeksBegin);
             o.put("groepen", gr).put("alles", groep(alles)).put("pauzeTot", pz);
             return o.put("limieten", l).put("blokken", bl).put("vrijTot", v).put("extraKeer", k).put("extraDag", extraDag);
         } catch (JSONException e) {
@@ -218,12 +272,15 @@ class Regels {
     }
 
     private static JSONObject groep(Groep g) throws JSONException {
-        return new JSONObject().put("naam", g.naam).put("uitTot", g.uitTot).put("apps", new JSONArray(g.apps));
+        return new JSONObject().put("naam", g.naam).put("uitTot", g.uitTot).put("apps", new JSONArray(g.apps))
+                .put("streng", g.streng).put("limiet", new JSONArray().put(g.limiet[0]).put(g.limiet[1]));
     }
 
     private static Groep leesGroep(JSONObject j, Groep g) throws JSONException {
         g.naam = j.getString("naam");
         g.uitTot = j.getLong("uitTot");
+        g.streng = j.optBoolean("streng");
+        if (j.has("limiet")) g.limiet = new int[]{j.getJSONArray("limiet").getInt(0), j.getJSONArray("limiet").getInt(1)};
         for (int n = 0; n < j.getJSONArray("apps").length(); n++) g.apps.add(j.getJSONArray("apps").getString(n));
         return g;
     }
@@ -237,6 +294,15 @@ class Regels {
         for (Iterator<String> i = v.keys(); i.hasNext(); ) { String a = i.next(); vrijTot.put(a, v.getLong(a)); }
         for (Iterator<String> i = k.keys(); i.hasNext(); ) { String a = i.next(); extraKeer.put(a, k.getInt(a)); }
         extraDag = o.getString("extraDag");
+        // Vanaf 2.0
+        extraMin = o.optInt("extraMin", extraMin);
+        extraKeerMax = o.optInt("extraKeerMax", extraKeerMax);
+        waarschuwMin = o.optInt("waarschuwMin", waarschuwMin);
+        pin = o.optString("pin");
+        snel = o.optString("snel");
+        reeksBegin = o.optString("reeksBegin");
+        JSONArray ps = o.optJSONArray("pauzeStreng");
+        for (int i = 0; ps != null && i < ps.length(); i++) pauzeStreng.add(ps.getString(i));
         // Vanaf 1.1; ontbreekt in instellingen van 1.0.
         if (o.has("groepen")) {
             for (int i = 0; i < o.getJSONArray("groepen").length(); i++)

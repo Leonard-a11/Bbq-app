@@ -9,7 +9,6 @@ import android.content.pm.ResolveInfo;
 
 import java.time.ZoneId;
 import java.util.Collections;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -72,6 +71,10 @@ class Meter {
         return teller == null ? Collections.emptySet() : teller.inBeeld();
     }
 
+    static int keren(String app) { return teller == null ? 0 : teller.keren.getOrDefault(app, 0); }
+
+    static int ontgrendeld() { return teller == null ? 0 : teller.ontgrendeld; }
+
     static String thuis() { return thuis; }
 
     static String startscherm(Context c) {
@@ -81,7 +84,7 @@ class Meter {
     }
 
     /** Gebruik van de afgelopen 7 dagen, vandaag als laatste. Mag op een achtergrondthread. */
-    static List<Map<String, Long>> week(Context c) {
+    static Teller week(Context c) {
         long nu = Tijd.nu();
         ZoneId z = ZoneId.systemDefault();
         Teller t = new Teller(Teller.datum(nu, z).minusDays(6), z);
@@ -92,8 +95,7 @@ class Meter {
             UsageEvents.Event e = new UsageEvents.Event();
             while (ev.getNextEvent(e)) verwerk(t, e, thuis);
         }
-        t.naar(nu);
-        t.dagen.add(t.vandaag(nu));
-        return t.dagen;
+        t.rondAf(nu);
+        return t;
     }
 }

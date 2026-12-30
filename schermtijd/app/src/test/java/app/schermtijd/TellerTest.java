@@ -45,6 +45,20 @@ public class TellerTest {
         assertEquals(3 * MIN, gebruik(BEGIN + 60 * MIN));
     }
 
+    @Test public void teltOpenenEnOntgrendelen() {
+        t.gebeurtenis(Teller.ONTGRENDELD, "android", null, BEGIN);
+        t.gebeurtenis(Teller.OPEN, "a", "X", BEGIN);
+        t.gebeurtenis(Teller.PAUZE, "a", "X", BEGIN + 1);
+        t.gebeurtenis(Teller.OPEN, "a", "Y", BEGIN + 2);
+        t.gebeurtenis(Teller.PAUZE, "a", "Y", BEGIN + 3);
+        t.gebeurtenis(Teller.OPEN, "b", "Z", BEGIN + 4);
+        t.gebeurtenis(Teller.PAUZE, "b", "Z", BEGIN + 5);
+        t.gebeurtenis(Teller.OPEN, "a", "X", BEGIN + 6);
+        t.rondAf(BEGIN + 7);
+        assertEquals(2, (int) t.kerenPerDag.get(0).get("a"));
+        assertEquals(1, (int) t.ontgrendeldPerDag.get(0));
+    }
+
     @Test public void splitstOpMiddernacht() {
         t.gebeurtenis(Teller.OPEN, "a", "X", op("2026-03-02T23:50"));
         t.naar(op("2026-03-03T00:20"));

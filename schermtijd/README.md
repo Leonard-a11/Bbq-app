@@ -5,10 +5,14 @@ Android-app (Android 9 en hoger) om schermtijd per app te beperken. Staat los va
 - **Limiet per app per dag**, apart voor ma t/m vr en za/zo. 0 minuten = hele dag dicht.
 - **Bloktijden**: gekozen apps dicht op vaste uren en dagen, ook over middernacht.
 - **Categorieën**: zelf apps bij elkaar zetten (bijv. Socials) en die in één keer uitzetten, of een time-out geven.
+- **Gezamenlijke limiet** per categorie, bijvoorbeeld 1 uur voor alle socials samen.
 - **Time-out** voor een tijd naar keuze: voor één app, een categorie of alle apps (behalve bellen en instellingen).
+  Streng = niet eerder te stoppen en geen extra tijd.
+- **Inzicht**: week per dag, meest gebruikte apps, hoe vaak geopend en ontgrendeld, reeks dagen zonder extra tijd.
+- **Pincode** (optioneel) voor alles wat een beperking losser maakt. **Sneltegel** om een categorie uit te zetten.
 - **Tijd over** per app: in de app, in de vaste melding en in een widget voor het startscherm.
-- Seintje bij 5 minuten over. Is de tijd op, dan sluit de app met uitleg. Extra tijd: 3× per dag
-  5 minuten per app (`EXTRA_MIN` en `EXTRA_KEER` in `Regels.java`).
+- Seintje bij 5 minuten over. Is de tijd op, dan sluit de app met uitleg. Extra tijd: standaard 3× per dag
+  5 minuten per app, aan te passen bij Instellingen.
 - Gebruik per dag over de afgelopen 7 dagen.
 
 De app heeft geen internettoegang; alles blijft op de telefoon.
@@ -21,7 +25,7 @@ De app heeft geen internettoegang; alles blijft op de telefoon.
 
 ## Grenzen
 
-- Wie Schermtijd verwijdert of de toestemmingen intrekt, is van de limieten af. Er is geen pincode.
+- Wie Schermtijd verwijdert of de toestemmingen intrekt, is van de limieten af. Ook de pincode houdt dat niet tegen.
 - Video in een zwevend venster (picture-in-picture) telt niet mee.
 - Sommige merken (o.a. Samsung, Xiaomi) stoppen achtergrondapps toch; zet Schermtijd dan bij
   de accu-instellingen op "Onbeperkt".
@@ -30,8 +34,8 @@ De app heeft geen internettoegang; alles blijft op de telefoon.
 
 Java zonder extra bibliotheken, in `app/src/main/java/app/schermtijd/`:
 `Meter`/`Teller` (gebruik tellen uit Androids gebruiksgegevens), `Regels`/`Blok`/`Groep` (limieten, bloktijden, categorieën,
-opslag), `WaakService` (kijkt alleen met scherm aan: elke seconde als er een app dicht is, anders elke 10 s tot 1 min), `BlokScherm`, `TijdWidget`,
-`HoofdActivity`/`AppActivity`/`BlokActivity`/`GroepActivity` (schermen), `Ui` (bouwstenen).
+opslag), `WaakService` (kijkt alleen met scherm aan: elke seconde als er een app dicht is, anders elke 10 s tot 1 min), `BlokScherm`, `TijdWidget`, `SnelTegel`, `Slot` (pincode), `Inzicht`,
+`HoofdActivity`/`AppActivity`/`BlokActivity`/`GroepActivity`/`InstellingenActivity` (schermen), `Ui` (bouwstenen).
 
 Bouwen: `./gradlew testReleaseUnitTest assembleRelease` (Android SDK nodig). De tests zetten
 schermafbeeldingen in `app/build/schermen/`. Elke wijziging op `main` bouwt een apk bij Releases

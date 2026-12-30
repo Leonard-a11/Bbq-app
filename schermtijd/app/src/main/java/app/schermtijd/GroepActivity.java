@@ -22,6 +22,8 @@ public class GroepActivity extends Activity {
 
     private Set<String> apps = new HashSet<>();
     private EditText naam;
+    private int[] limiet = {-1, -1};
+    private LinearLayout limieten;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -48,6 +50,7 @@ public class GroepActivity extends Activity {
             g.naam = naam.getText().toString().trim();
             if (g.naam.isEmpty()) g.naam = "Categorie";
             g.apps = apps;
+            g.limiet = limiet;
             if (bestaand == null) r.groepen.add(g);
             r.bewaar();
             finish();
@@ -56,6 +59,13 @@ public class GroepActivity extends Activity {
                 .setMessage("Categorie " + bestaand.naam + " verwijderen? De apps zelf blijven staan.")
                 .setPositiveButton("Verwijderen", (d, x) -> { r.groepen.remove(bestaand); r.bewaar(); finish(); })
                 .setNegativeButton("Annuleren", null).show()), Ui.breed(this, 8));
+
+        l.addView(Ui.tekst(this, "Limiet voor alles samen", 16, R.color.tekst, true), Ui.breed(this, 24));
+        limieten = Ui.kaart(this);
+        l.addView(limieten, Ui.breed(this, 8));
+        if (b != null) limiet = b.getIntArray("limiet");
+        else if (bestaand != null) limiet = bestaand.limiet.clone();
+        toonLimiet();
 
         l.addView(Ui.tekst(this, "Apps in deze categorie", 16, R.color.tekst, true), Ui.breed(this, 24));
         LinearLayout lijst = Ui.kaart(this);
@@ -68,10 +78,17 @@ public class GroepActivity extends Activity {
         else toon.run();
     }
 
+    private void toonLimiet() {
+        limieten.removeAllViews();
+        limieten.addView(Ui.limietRij(this, "Maandag t/m vrijdag", limiet[0], m -> { limiet[0] = m; toonLimiet(); }));
+        limieten.addView(Ui.limietRij(this, "Zaterdag en zondag", limiet[1], m -> { limiet[1] = m; toonLimiet(); }));
+    }
+
     @Override
     protected void onSaveInstanceState(Bundle b) {
         super.onSaveInstanceState(b);
         b.putString("naam", naam.getText().toString());
+        b.putIntArray("limiet", limiet);
         b.putStringArrayList("apps", new ArrayList<>(apps));
     }
 }

@@ -35,10 +35,17 @@ class Stand {
             uit.add(new Regel(g.naam, g.uitTot == Groep.TOT_AAN ? "uit" : "dicht tot " + Tijd.klok(g.uitTot, z), R.color.rood));
             gehad.addAll(g.apps);
         }
-        for (Stand s : standen)
+        Set<String> samen = new HashSet<>();
+        for (Stand s : standen) {
+            Regels.Status st = s.status;
             // Een app met extra tijd is wel open en blijft dus apart staan.
-            if (!gehad.contains(s.id) || !s.status.geblokkeerd)
-                uit.add(new Regel(s.naam, Tijd.stand(s.status, z), Ui.kleur(s.status)));
+            if (gehad.contains(s.id) && st.geblokkeerd) continue;
+            // Een gezamenlijke limiet: ook één regel, tenzij de app om een andere reden dicht is of eerder dichtgaat.
+            boolean groep = st.limietVan != null && !st.extra && st.dichtTot() == 0
+                    && st.over == Math.max(0, st.limiet - st.limietGebruikt);
+            if (groep && !samen.add(st.limietVan)) continue;
+            uit.add(new Regel(groep ? st.limietVan : s.naam, Tijd.stand(st, z), Ui.kleur(st)));
+        }
         return uit;
     }
 
@@ -49,7 +56,7 @@ class Stand {
         long nu = Tijd.nu();
         List<Stand> l = new ArrayList<>();
         for (String id : r.appsMetRegel()) {
-            Regels.Status st = r.status(id, gebruik.getOrDefault(id, 0L), nu, ZoneId.systemDefault());
+            Regels.Status st = r.status(id, gebruik, nu, ZoneId.systemDefault());
             // Alleen een limiet op andere dagen: vandaag valt er niets te melden.
             if (st.over == Regels.Status.ONBEPERKT || !Apps.geinstalleerd(c, id)) continue;
             Stand s = new Stand();

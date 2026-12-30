@@ -118,6 +118,40 @@ public class RegelsTest {
         assertEquals("uit", Tijd.stand(op("2026-03-05T12:30", 0), TellerTest.Z));
     }
 
+    @Test public void gezamenlijkeLimiet() {
+        Groep g = new Groep();
+        g.naam = "Socials";
+        g.apps.add("a");
+        g.apps.add("b");
+        g.limiet = new int[]{60, -1};
+        r.groepen.add(g);
+        r.zetLimiet("a", 45, 45);
+        java.util.Map<String, Long> m = new java.util.HashMap<>();
+        m.put("a", 10 * MIN);
+        m.put("b", 40 * MIN);
+        long nu = TellerTest.op("2026-03-02T12:00");
+        Regels.Status s = r.status("a", m, nu, TellerTest.Z);
+        assertEquals(10 * MIN, s.over);
+        assertEquals("Socials", s.limietVan);
+        m.put("b", 5 * MIN);
+        s = r.status("a", m, nu, TellerTest.Z);
+        assertEquals("eigen limiet is krapper", 35 * MIN, s.over);
+        assertNull(s.limietVan);
+        m.put("b", 50 * MIN);
+        assertTrue(r.status("b", m, nu, TellerTest.Z).geblokkeerd);
+        assertFalse("weekend vrij", r.status("b", m, TellerTest.op("2026-03-07T12:00"), TellerTest.Z).geblokkeerd);
+    }
+
+    @Test public void reeksZonderExtraTijd() throws Exception {
+        LocalDate d = Tijd.vandaag();
+        r.zetLimiet("a", 30, 30);
+        assertEquals(0, r.reeks(d));
+        assertEquals(4, r.reeks(d.plusDays(4)));
+        r.geefExtra("a", 0, d.plusDays(4));
+        assertEquals(0, r.reeks(d.plusDays(4)));
+        assertEquals(2, r.reeks(d.plusDays(7)));
+    }
+
     @Test public void teksten() {
         assertEquals("30 min", Tijd.over(29 * MIN + 1));
         assertEquals("40 sec", Tijd.over(39_500));

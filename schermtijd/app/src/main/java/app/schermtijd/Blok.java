@@ -11,6 +11,8 @@ import java.util.Set;
 class Blok {
     static final String[] DAG = {"ma", "di", "wo", "do", "vr", "za", "zo"};
 
+    static final String[] DAGEN = {"Maandag", "Dinsdag", "Woensdag", "Donderdag", "Vrijdag", "Zaterdag", "Zondag"};
+
     String naam = "";
     boolean aan = true;
     /** Bit 0 = maandag … bit 6 = zondag; de dag waarop het blok begint. */

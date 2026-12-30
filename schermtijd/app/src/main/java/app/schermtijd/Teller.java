@@ -13,7 +13,7 @@ import java.util.Set;
 /** Telt uit losse Android-gebeurtenissen hoe lang elke app per dag in beeld was. */
 class Teller {
     // Zelfde waarden als UsageEvents.Event
-    static final int OPEN = 1, PAUZE = 2, SCHERM_UIT = 16, GESTOPT = 23, UITZETTEN = 26, OPGESTART = 27;
+    static final int OPEN = 1, PAUZE = 2, SCHERM_UIT = 16, ONTGRENDELD = 18, GESTOPT = 23, UITZETTEN = 26, OPGESTART = 27;
 
     private final ZoneId zone;
     private LocalDate dag;
@@ -26,6 +26,12 @@ class Teller {
     private final Set<String> gepauzeerd = new HashSet<>();
     /** Afgesloten dagen, oudste eerst. */
     final List<Map<String, Long>> dagen = new ArrayList<>();
+    /** Hoe vaak elke app is geopend en het toestel ontgrendeld, per afgesloten dag. */
+    final List<Map<String, Integer>> kerenPerDag = new ArrayList<>();
+    final List<Integer> ontgrendeldPerDag = new ArrayList<>();
+    Map<String, Integer> keren = new HashMap<>();
+    int ontgrendeld;
+    private String laatsteApp;
 
     Teller(LocalDate begin, ZoneId zone) {
         this.zone = zone;
@@ -46,10 +52,24 @@ class Teller {
                 totaal.merge(e.getKey(), dagEinde - e.getValue(), Long::sum);
                 e.setValue(dagEinde);
             }
-            dagen.add(totaal);
+            sluitDag(totaal);
             totaal = new HashMap<>();
             zetDag(dag.plusDays(1));
         }
+    }
+
+    private void sluitDag(Map<String, Long> tijden) {
+        dagen.add(tijden);
+        kerenPerDag.add(keren);
+        ontgrendeldPerDag.add(ontgrendeld);
+        keren = new HashMap<>();
+        ontgrendeld = 0;
+    }
+
+    /** Voegt de lopende dag toe als laatste dag; daarna niet verder tellen. */
+    void rondAf(long nu) {
+        naar(nu);
+        sluitDag(vandaag(nu));
     }
 
     void gebeurtenis(int type, String app, String scherm, long t) {
@@ -62,6 +82,9 @@ class Teller {
             case OPEN:
                 schermen.computeIfAbsent(app, k -> new HashSet<>()).add(sleutel);
                 sinds.putIfAbsent(app, t);
+                // Van scherm wisselen binnen dezelfde app is geen nieuwe keer openen.
+                if (!app.equals(laatsteApp)) keren.merge(app, 1, Integer::sum);
+                laatsteApp = app;
                 break;
             case PAUZE:
                 gepauzeerd.add(sleutel);
@@ -70,6 +93,9 @@ class Teller {
             case GESTOPT:
                 // Normaal hoort dit bij een eerdere pauze; zonder pauze is het scherm weggevallen.
                 if (!gepauzeerd.remove(sleutel)) sluit(app, sleutel, t);
+                break;
+            case ONTGRENDELD:
+                ontgrendeld++;
                 break;
             case SCHERM_UIT:
             case UITZETTEN:
@@ -95,6 +121,7 @@ class Teller {
         sinds.clear();
         schermen.clear();
         gepauzeerd.clear();
+        laatsteApp = null;
     }
 
     /** Alles behalve deze app is weg; vangnet voor als Android een sluiting niet meldt. */

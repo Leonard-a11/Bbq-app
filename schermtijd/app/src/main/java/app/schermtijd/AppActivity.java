@@ -58,8 +58,9 @@ public class AppActivity extends Activity {
         l.addView(k, Ui.breed(this, 8));
         pauze = Ui.knop(this, "", false, v -> {
             Regels r = Regels.van(this);
-            if (r.heeftPauze(app, Tijd.nu())) { r.zetPauze(app, 0); ververs(); }
-            else Ui.vraagTimeout(this, Apps.naam(this, app), tot -> { r.zetPauze(app, tot); ververs(); });
+            if (r.pauzeIsStreng(app, Tijd.nu())) return;
+            if (r.heeftPauze(app, Tijd.nu())) Slot.vraag(this, () -> { r.zetPauze(app, 0, false); ververs(); });
+            else Ui.vraagTimeout(this, Apps.naam(this, app), (tot, streng) -> { r.zetPauze(app, tot, streng); ververs(); });
         });
         l.addView(pauze, Ui.breed(this, 8));
 
@@ -84,7 +85,7 @@ public class AppActivity extends Activity {
         if (Toegang.gebruik(this)) {
             Context c = getApplicationContext();
             new Thread(() -> {
-                List<Map<String, Long>> d = Meter.week(c);
+                Teller d = Meter.week(c);
                 klok.post(() -> toonWeek(d));
             }).start();
         }
@@ -96,7 +97,8 @@ public class AppActivity extends Activity {
         klok.removeCallbacks(tik);
     }
 
-    void toonWeek(List<Map<String, Long>> d) {
+    void toonWeek(Teller t) {
+        List<Map<String, Long>> d = t.dagen;
         long[] ms = new long[d.size()];
         String[] dag = new String[d.size()];
         LocalDate nu = Tijd.vandaag();
@@ -104,25 +106,25 @@ public class AppActivity extends Activity {
             ms[i] = d.get(i).getOrDefault(app, 0L);
             dag[i] = Blok.DAG[nu.minusDays(ms.length - 1 - i).getDayOfWeek().getValue() - 1];
         }
-        week.zet(ms, dag);
+        week.zet(ms, dag, ms.length - 1, null);
     }
 
     private void ververs() {
         if (Toegang.gebruik(this)) Meter.bijwerken(this);
         ZoneId z = ZoneId.systemDefault();
-        Regels.Status s = Regels.van(this).status(app, Meter.vandaag().getOrDefault(app, 0L), Tijd.nu(), z);
+        Regels.Status s = Regels.van(this).status(app, Meter.vandaag(), Tijd.nu(), z);
         String st = Tijd.stand(s, z);
         groot.setText(st.isEmpty() ? Tijd.duur(s.gebruikt) + " vandaag" : s.limietOp() && s.geblokkeerd && s.dichtTot() == 0 ? s.limiet == 0 ? "Vandaag dicht" : "Tijd is op"
                 : st.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + st.substring(1));
         groot.setTextColor(getColor(st.isEmpty() ? R.color.tekst : Ui.kleur(s)));
-        String u = s.limiet > 0 ? Tijd.duur(s.gebruikt) + " van " + Tijd.duur(s.limiet) + " gebruikt"
-                : st.isEmpty() ? "Geen limiet vandaag" : Tijd.duur(s.gebruikt) + " vandaag";
+        String u = Tijd.gebruik(s);
+        if (Meter.keren(app) > 0) u += " · " + Meter.keren(app) + "× geopend";
         if (s.geblokkeerd && s.pauzeTot > 0) u += s.pauzeVan == null ? " · time-out" : " · " + s.pauzeVan;
-        pauze.setText(Regels.van(this).heeftPauze(app, Tijd.nu()) ? "Time-out stoppen" : "Time-out geven");
+        pauze.setText(Regels.van(this).pauzeIsStreng(app, Tijd.nu()) ? "Strenge time-out loopt" : Regels.van(this).heeftPauze(app, Tijd.nu()) ? "Time-out stoppen" : "Time-out geven");
         if (s.extra) u += " · extra tijd";
         uitleg.setText(u);
         balk.setVisibility(s.limiet > 0 ? View.VISIBLE : View.GONE);
-        if (s.limiet > 0) balk.zet(s.geblokkeerd ? 0 : 1 - s.gebruikt / (float) s.limiet, Ui.kleur(s));
+        if (s.limiet > 0) balk.zet(s.geblokkeerd ? 0 : 1 - s.limietGebruikt / (float) s.limiet, Ui.kleur(s));
     }
 
     private void toonRegels() {
@@ -131,47 +133,30 @@ public class AppActivity extends Activity {
         int[] l = r.limieten.getOrDefault(app, new int[]{-1, -1});
         kop(regels, "Limiet per dag");
         LinearLayout k = Ui.kaart(this);
-        limietRij(k, "Maandag t/m vrijdag", l[0], m -> r.zetLimiet(app, m, l[1]));
-        limietRij(k, "Zaterdag en zondag", l[1], m -> r.zetLimiet(app, l[0], m));
+        k.addView(Ui.limietRij(this, "Maandag t/m vrijdag", l[0], m -> { r.zetLimiet(app, m, l[1]); toonRegels(); ververs(); }));
+        k.addView(Ui.limietRij(this, "Zaterdag en zondag", l[1], m -> { r.zetLimiet(app, l[0], m); toonRegels(); ververs(); }));
+        for (Groep g : r.groepen)
+            if (g.apps.contains(app) && g.heeftLimiet()) k.addView(Ui.tekst(this, "Telt ook mee voor de limiet van " + g.naam
+                    + " (" + Tijd.limiet(g.limiet(Tijd.vandaag())).toLowerCase(java.util.Locale.ROOT) + " vandaag).", 14, R.color.zacht, false), Ui.breed(this, 8));
         regels.addView(k, Ui.breed(this, 8));
 
         kop(regels, "Bloktijden");
         k = Ui.kaart(this);
         if (r.blokken.isEmpty()) k.addView(Ui.tekst(this, "Je hebt nog geen bloktijden.", 15, R.color.zacht, false));
         for (Blok b : r.blokken) {
-            Switch s = new Switch(this);
-            s.setText(b.naam + "\n" + b.tijden() + ", " + b.dagTekst() + (b.aan ? "" : " (staat uit)"));
-            s.setTextSize(15);
-            s.setTextColor(getColor(R.color.tekst));
-            s.setMinHeight(Ui.dp(this, 56));
-            s.setChecked(b.apps.contains(app));
-            s.setOnCheckedChangeListener((v, aan) -> {
+            Switch s = Ui.schakelaar(this, b.apps.contains(app), aan -> {
                 if (aan) b.apps.add(app); else b.apps.remove(app);
                 r.bewaar();
                 ververs();
             });
+            s.setText(b.naam + "\n" + b.tijden() + ", " + b.dagTekst() + (b.aan ? "" : " (staat uit)"));
+            s.setTextSize(15);
+            s.setTextColor(getColor(R.color.tekst));
+            s.setMinHeight(Ui.dp(this, 56));
             k.addView(s, Ui.breed(this, 0));
         }
         k.addView(Ui.knop(this, "Nieuwe bloktijd voor deze app", false,
-                v -> startActivity(new Intent(this, BlokActivity.class).putExtra("app", app))), Ui.breed(this, 12));
+                v -> Slot.start(this, new Intent(this, BlokActivity.class).putExtra("app", app))), Ui.breed(this, 12));
         regels.addView(k, Ui.breed(this, 8));
-    }
-
-    private interface Kies { void minuten(int m); }
-
-    private void limietRij(LinearLayout k, String dagen, int nu, Kies kies) {
-        LinearLayout rij = Ui.rij(this);
-        rij.setMinimumHeight(Ui.dp(this, 52));
-        rij.setBackground(Ui.tikbaar(this, Ui.vlak(this, R.color.kaart, 8)));
-        rij.addView(Ui.tekst(this, dagen, 16, R.color.tekst, false), Ui.rest());
-        rij.addView(Ui.tekst(this, Tijd.limiet(nu), 16, R.color.accent, true));
-        rij.setAccessibilityDelegate(Ui.alsKnop());
-        rij.setOnClickListener(v -> vraagLimiet(dagen, nu, kies));
-        k.addView(rij);
-    }
-
-    private void vraagLimiet(String dagen, int nu, Kies kies) {
-        Ui.vraagDuur(this, dagen, "Bij 0 uur en 0 min is de app de hele dag dicht.", nu < 0 ? 60 : nu, "Bewaren", "Geen limiet",
-                m -> { kies.minuten(m); toonRegels(); ververs(); });
     }
 }
