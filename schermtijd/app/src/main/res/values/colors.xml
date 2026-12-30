@@ -15,4 +15,6 @@
     <color name="glas_dicht">#F2FFFFFF</color>
     <color name="glas_rand">#FFFFFFFF</color>
     <color name="glas_lijn">#24000000</color>
+    <!-- kolen in het spel -->
+    <color name="vuur">#C24A0C</color>
 </resources>

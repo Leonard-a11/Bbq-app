@@ -40,13 +40,14 @@ public class HoofdActivity extends Activity {
     private TextView totaal, vergelijk;
     /** Schuivende delen; die lopen onder de zwevende balk door. */
     private final List<View> rollen = new ArrayList<>();
-    private final ImageView[] navIcoon = new ImageView[4];
-    private final TextView[] navTekst = new TextView[4];
+    private final ImageView[] navIcoon = new ImageView[5];
+    private final TextView[] navTekst = new TextView[5];
     private Inzicht inzicht;
+    private GrillTab grill;
     private long gemiddeld = -1, meestWeek;
     private Apps.App meest;
     private LinearLayout toegang, tip, blokken, groepen;
-    private View appsDeel, groepDeel, blokDeel, inzichtDeel;
+    private View appsDeel, groepDeel, blokDeel, inzichtDeel, grillDeel;
     private EditText zoek;
     private int tab;
     private boolean hadToegang;
@@ -128,6 +129,9 @@ public class HoofdActivity extends Activity {
         LinearLayout inzichtKolom = new LinearLayout(this);
         inzichtDeel = deel(l, inzichtKolom);
         inzicht = new Inzicht(this, inzichtKolom);
+        LinearLayout grillKolom = new LinearLayout(this);
+        grillDeel = deel(l, grillKolom);
+        grill = new GrillTab(this, grillKolom, this::kiesTimeout);
 
         GlasBalk.Grond grond = new GlasBalk.Grond(this);
         grond.addView(l, new FrameLayout.LayoutParams(-1, -1));
@@ -137,6 +141,7 @@ public class HoofdActivity extends Activity {
         navKnop(nav, 1, "Categorieën", R.drawable.nav_groep);
         navKnop(nav, 2, "Bloktijden", R.drawable.nav_blok);
         navKnop(nav, 3, "Inzicht", R.drawable.nav_inzicht);
+        navKnop(nav, 4, "Grill", R.drawable.nav_grill);
 
         FrameLayout buiten = new FrameLayout(this);
         buiten.addView(grond, new FrameLayout.LayoutParams(-1, -1));
@@ -168,7 +173,7 @@ public class HoofdActivity extends Activity {
         ImageView i = new ImageView(this);
         i.setImageResource(icoon);
         k.addView(i, new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)));
-        TextView t = Ui.tekst(this, naam, 12, R.color.zacht, true);
+        TextView t = Ui.tekst(this, naam, 11, R.color.zacht, true);
         t.setSingleLine();
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
         p.topMargin = Ui.dp(this, 4);
@@ -189,6 +194,12 @@ public class HoofdActivity extends Activity {
         s.addView(kolom);
         l.addView(s, new LinearLayout.LayoutParams(-1, 0, 1));
         return s;
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        if (i.hasExtra("tab")) kies(i.getIntExtra("tab", 0));
     }
 
     @Override
@@ -214,8 +225,8 @@ public class HoofdActivity extends Activity {
 
     void kies(int nr) {
         tab = nr;
-        View[] deel = {appsDeel, groepDeel, blokDeel, inzichtDeel};
-        for (int i = 0; i < 4; i++) {
+        View[] deel = {appsDeel, groepDeel, blokDeel, inzichtDeel, grillDeel};
+        for (int i = 0; i < 5; i++) {
             int kleur = getColor(i == nr ? R.color.accent : R.color.zacht);
             deel[i].setVisibility(i == nr ? View.VISIBLE : View.GONE);
             navIcoon[i].setColorFilter(kleur);
@@ -226,6 +237,7 @@ public class HoofdActivity extends Activity {
             vlak.setAlpha(i == nr ? 28 : 0);
             knop.setBackground(vlak);
         }
+        if (nr == 4) ververs();
     }
 
     /** Eerste stap voor wie nog niets heeft ingesteld. */
@@ -307,6 +319,7 @@ public class HoofdActivity extends Activity {
         toonToegang();
         lijst.bereken();
         toonGroepen();
+        if (tab == 4) grill.ververs(lijst.totaal, gemiddeld);
         totaal.setText(Tijd.duur(lijst.totaal));
         vergelijk.setText(Meter.ontgrendeld() + "× ontgrendeld" + (gemiddeld < 0 ? "" : " · gemiddeld " + Tijd.duur(gemiddeld)));
     }
@@ -422,7 +435,7 @@ public class HoofdActivity extends Activity {
         }
         LinearLayout knoppen = Ui.rij(this);
         if (uit) {
-            if (!vast) knoppen.addView(Ui.knop(this, "Weer aanzetten", true, v -> Slot.vraag(this, () -> zet(r, g, 0, false))), Ui.rest());
+            if (!vast) knoppen.addView(Ui.knop(this, "Weer aanzetten", true, v -> Slot.vraag(this, () -> Ui.stopTimeout(this, r.grill.lopend(g.id), () -> zet(r, g, 0, false)))), Ui.rest());
         }
         else {
             knoppen.addView(Ui.knop(this, "Time-out", false,

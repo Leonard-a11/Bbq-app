@@ -13,4 +13,5 @@
     <color name="glas_dicht">#F2242428</color>
     <color name="glas_rand">#40FFFFFF</color>
     <color name="glas_lijn">#66000000</color>
+    <color name="vuur">#FF9A4D</color>
 </resources>

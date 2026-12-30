@@ -26,13 +26,14 @@ import java.util.Set;
 
 /** Kijkt met het scherm aan regelmatig welke app open is en grijpt in als de tijd op is. */
 public class WaakService extends Service {
-    private static final String STIL = "stand", ALARM = "waarschuwing";
-    private static final int ID_STAND = 1, ID_WAARSCHUWING = 2;
+    private static final String STIL = "stand", ALARM = "waarschuwing", BELONING = "beloning";
+    private static final int ID_STAND = 1, ID_WAARSCHUWING = 2, ID_BELONING = 3;
 
     private final Handler klok = new Handler(Looper.getMainLooper());
     private final Set<String> gewaarschuwd = new HashSet<>();
     private BlokScherm blokScherm;
     private String laatsteTekst = "";
+    private boolean beoordeelt;
     private long widgetMinuut, wachttijd = 1000;
     private static WaakService actief;
 
@@ -83,6 +84,7 @@ public class WaakService extends Service {
         stil.setShowBadge(false);
         m.createNotificationChannel(stil);
         m.createNotificationChannel(new NotificationChannel(ALARM, "Bijna op", NotificationManager.IMPORTANCE_HIGH));
+        m.createNotificationChannel(new NotificationChannel(BELONING, "De Grill: gerecht klaar en kolen verdiend", NotificationManager.IMPORTANCE_DEFAULT));
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_ON);
         f.addAction(Intent.ACTION_SCREEN_OFF);
         registerReceiver(scherm, f);
@@ -158,12 +160,50 @@ public class WaakService extends Service {
             }
         }
         List<Stand> standen = Stand.metRegel(this);
+        beloon(regels, z);
         toonStand(nuOpen, standen, z);
         wachttijd = wacht(standen);
         if (nu / 60_000 != widgetMinuut) {
             widgetMinuut = nu / 60_000;
             TijdWidget.werkBij(this);
         }
+    }
+
+    private void beloon(Regels r, ZoneId z) {
+        meld(r, r.grill.verwerk(Tijd.nu()));
+        if (beoordeelt || !r.grill.moetBeoordelen(Tijd.vandaag())) return;
+        // Eén keer per dag de doelen van gisteren nakijken; een week inlezen is te zwaar voor de hoofdthread.
+        beoordeelt = true;
+        new Thread(() -> {
+            Set<String> apps = new HashSet<>();
+            Teller week = null;
+            try {
+                for (Apps.App a : Apps.lees(this)) apps.add(a.id);
+                week = Meter.week(this);
+            } catch (RuntimeException e) {
+                Log.e("Schermtijd", "Dagdoelen niet nagekeken", e);
+            }
+            Teller w = week;
+            klok.post(() -> {
+                beoordeelt = false;
+                if (w == null) return;
+                List<String> l = r.grill.beoordeel(r, w, apps, Tijd.vandaag());
+                r.bewaar();
+                meld(r, l);
+            });
+        }).start();
+    }
+
+    private void meld(Regels r, List<String> berichten) {
+        if (berichten.isEmpty()) return;
+        r.bewaar();
+        getSystemService(NotificationManager.class).notify(ID_BELONING, new Notification.Builder(this, BELONING)
+                .setSmallIcon(R.drawable.nav_grill).setColor(getColor(R.color.vuur))
+                .setContentTitle(berichten.get(0)).setContentText("Je hebt nu " + r.grill.saldo + " kolen.")
+                .setStyle(new Notification.BigTextStyle().bigText(String.join("\n", berichten.subList(1, berichten.size()))
+                        + (berichten.size() > 1 ? "\n" : "") + "Je hebt nu " + r.grill.saldo + " kolen."))
+                .setAutoCancel(true)
+                .setContentIntent(opent(new Intent(this, HoofdActivity.class).putExtra("tab", 4), 3)).build());
     }
 
     private void toonStand(String nuOpen, List<Stand> standen, ZoneId z) {

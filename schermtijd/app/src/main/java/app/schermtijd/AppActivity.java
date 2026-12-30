@@ -59,8 +59,8 @@ public class AppActivity extends Activity {
         pauze = Ui.knop(this, "", false, v -> {
             Regels r = Regels.van(this);
             if (r.pauzeIsStreng(app, Tijd.nu())) return;
-            if (r.heeftPauze(app, Tijd.nu())) Slot.vraag(this, () -> { r.zetPauze(app, 0, false); ververs(); });
-            else Ui.vraagTimeout(this, Apps.naam(this, app), (tot, streng) -> { r.zetPauze(app, tot, streng); ververs(); });
+            if (r.heeftPauze(app, Tijd.nu())) Slot.vraag(this, () -> Ui.stopTimeout(this, r.grill.lopend(app), () -> { r.zetPauze(app, "", 0, false); ververs(); }));
+            else Ui.vraagTimeout(this, Apps.naam(this, app), (tot, streng) -> { r.zetPauze(app, Apps.naam(this, app), tot, streng); ververs(); });
         });
         l.addView(pauze, Ui.breed(this, 8));
 

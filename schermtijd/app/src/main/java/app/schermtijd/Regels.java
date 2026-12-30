@@ -34,7 +34,8 @@ class Regels {
     final List<Groep> groepen = new ArrayList<>();
     /** "Alles tegelijk"; de apps worden bij het starten van een time-out vastgelegd. */
     final Groep alles = new Groep();
-    { alles.naam = "Alle apps"; }
+    { alles.naam = "Alle apps"; alles.id = "alles"; }
+    final Grill grill = new Grill();
     /** Time-out per losse app: tot wanneer. */
     private final Map<String, Long> pauzeTot = new HashMap<>();
     private final Set<String> pauzeStreng = new HashSet<>();
@@ -73,8 +74,10 @@ class Regels {
 
     // --- time-out ---
 
-    void zetPauze(String app, long tot, boolean streng) {
+    void zetPauze(String app, String naam, long tot, boolean streng) {
         if (tot == 0 && pauzeIsStreng(app, Tijd.nu())) return;
+        if (tot == 0) grill.stop(app);
+        else grill.start(app, naam, Tijd.nu(), tot, streng);
         if (tot == 0) pauzeTot.remove(app);
         else pauzeTot.put(app, tot);
         if (streng) pauzeStreng.add(app); else pauzeStreng.remove(app);
@@ -91,6 +94,9 @@ class Regels {
 
     void zetGroep(Groep g, long tot, boolean streng) {
         if (tot == 0 && g.streng && g.uit(Tijd.nu())) return;
+        // Uitzetten zonder eindtijd is geen time-out en ligt dus niet op de grill.
+        if (tot == 0 || tot == Groep.TOT_AAN) grill.stop(g.id);
+        else grill.start(g.id, g.naam, Tijd.nu(), tot, streng);
         g.streng = streng;
         g.uitTot = tot;
         // Een nieuwe time-out gaat meteen in, ook als er nog extra tijd liep.
@@ -103,6 +109,28 @@ class Regels {
         LocalDate begin = reeksBegin.isEmpty() ? vandaag : LocalDate.parse(reeksBegin);
         if (!extraDag.isEmpty() && !LocalDate.parse(extraDag).isBefore(begin)) begin = LocalDate.parse(extraDag).plusDays(1);
         return (int) Math.max(0, ChronoUnit.DAYS.between(begin, vandaag));
+    }
+
+    boolean heeftDaglimiet(LocalDate dag) {
+        for (String a : limieten.keySet()) if (limiet(a, dag) >= 0) return true;
+        for (Groep g : groepen) if (g.limiet(dag) >= 0) return true;
+        return false;
+    }
+
+    /** Is het gebruik van die dag binnen alle limieten gebleven? Met een minuut speling voor het afsluiten. */
+    boolean binnenLimieten(Map<String, Long> gebruik, LocalDate dag) {
+        for (String a : limieten.keySet())
+            if (limiet(a, dag) >= 0 && gebruik.getOrDefault(a, 0L) > (limiet(a, dag) + 1) * 60_000L) return false;
+        for (Groep g : groepen)
+            if (g.limiet(dag) >= 0 && g.gebruikt(gebruik) > (g.limiet(dag) + 1) * 60_000L) return false;
+        return true;
+    }
+
+    /** Het gerecht van een time-out waar deze app in zit, of null. */
+    Grill.Kook kookVan(String app, long nu) {
+        Grill.Kook k = heeftPauze(app, nu) ? grill.lopend(app) : null;
+        for (Groep g : groepenUit(nu)) if (k == null && g.apps.contains(app)) k = grill.lopend(g.id);
+        return k;
     }
 
     Groep snelGroep() {
@@ -148,6 +176,9 @@ class Regels {
         }
         extraKeer.merge(app, 1, Integer::sum);
         vrijTot.put(app, nu + extraMin * 60_000L);
+        grill.extraGenomen(dag);
+        for (Groep g : groepenUit(nu)) if (g.apps.contains(app)) grill.mislukt(g.id);
+        if (heeftPauze(app, nu)) grill.mislukt(app);
         bewaar();
         return true;
     }
@@ -264,6 +295,7 @@ class Regels {
             for (Map.Entry<String, Long> e : pauzeTot.entrySet()) pz.put(e.getKey(), e.getValue());
             o.put("pauzeStreng", new JSONArray(pauzeStreng)).put("extraMin", extraMin).put("extraKeerMax", extraKeerMax)
                     .put("waarschuwMin", waarschuwMin).put("pin", pin).put("snel", snel).put("reeksBegin", reeksBegin);
+            o.put("grill", grill.schrijf());
             o.put("groepen", gr).put("alles", groep(alles)).put("pauzeTot", pz);
             return o.put("limieten", l).put("blokken", bl).put("vrijTot", v).put("extraKeer", k).put("extraDag", extraDag);
         } catch (JSONException e) {
@@ -272,11 +304,12 @@ class Regels {
     }
 
     private static JSONObject groep(Groep g) throws JSONException {
-        return new JSONObject().put("naam", g.naam).put("uitTot", g.uitTot).put("apps", new JSONArray(g.apps))
+        return new JSONObject().put("id", g.id).put("naam", g.naam).put("uitTot", g.uitTot).put("apps", new JSONArray(g.apps))
                 .put("streng", g.streng).put("limiet", new JSONArray().put(g.limiet[0]).put(g.limiet[1]));
     }
 
     private static Groep leesGroep(JSONObject j, Groep g) throws JSONException {
+        g.id = j.optString("id", g.id);
         g.naam = j.getString("naam");
         g.uitTot = j.getLong("uitTot");
         g.streng = j.optBoolean("streng");
@@ -303,6 +336,8 @@ class Regels {
         reeksBegin = o.optString("reeksBegin");
         JSONArray ps = o.optJSONArray("pauzeStreng");
         for (int i = 0; ps != null && i < ps.length(); i++) pauzeStreng.add(ps.getString(i));
+        // Vanaf 2.3
+        if (o.has("grill")) grill.lees(o.getJSONObject("grill"));
         // Vanaf 1.1; ontbreekt in instellingen van 1.0.
         if (o.has("groepen")) {
             for (int i = 0; i < o.getJSONArray("groepen").length(); i++)

@@ -53,7 +53,7 @@ public class GroepActivity extends BewerkActivity {
         l.addView(lijst, Ui.breed(this, 8));
         if (bestaand != null) Ui.balkknop(l, "Verwijderen", v -> Ui.dialoog(this)
                 .setMessage("Categorie " + bestaand.naam + " verwijderen? De apps zelf blijven staan.")
-                .setPositiveButton("Verwijderen", (d, x) -> { r.groepen.remove(bestaand); r.bewaar(); finish(); })
+                .setPositiveButton("Verwijderen", (d, x) -> { r.groepen.remove(bestaand); r.grill.stop(bestaand.id); r.bewaar(); finish(); })
                 .setNegativeButton("Annuleren", null).show());
         Runnable toon = () -> {
             if (socials && b == null) for (Apps.App a : Apps.lijst) if (SOCIALS.contains(a.id)) apps.add(a.id);

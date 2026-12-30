@@ -4,11 +4,14 @@ import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /** Een categorie: apps die je in één keer uitzet of een time-out geeft. */
 class Groep {
     static final long TOT_AAN = Long.MAX_VALUE;
 
+    /** Blijft gelijk als de naam verandert. */
+    String id = UUID.randomUUID().toString();
     String naam = "";
     Set<String> apps = new HashSet<>();
     /** Dicht tot dit moment; 0 = open, TOT_AAN = tot je hem zelf weer aanzet. */

@@ -255,6 +255,18 @@ class Ui {
         b.show();
     }
 
+    /** Vraagt om bevestiging als er door het stoppen een gerecht aanbrandt. */
+    static void stopTimeout(Context c, Grill.Kook k, Runnable stop) {
+        if (k == null || k.eind <= Tijd.nu()) {
+            stop.run();
+            return;
+        }
+        Grill.Gerecht g = k.gerecht();
+        dialoog(c).setTitle(g == null ? "Time-out stoppen?" : g.teken + " " + g.naam + " brandt aan")
+                .setMessage("Nog " + Tijd.over(k.eind - Tijd.nu()) + " volhouden en je verdient de kolen. Stop je nu, dan krijg je niets.")
+                .setPositiveButton("Volhouden", null).setNegativeButton("Toch stoppen", (d, w) -> stop.run()).show();
+    }
+
     interface Timeout { void start(long tot, boolean streng); }
 
     /** Vraagt hoe lang een time-out duurt en of hij streng is. */
@@ -273,7 +285,7 @@ class Ui {
         AlertDialog d = Ui.dialoog(c).setTitle("Time-out voor " + naam).setView(l)
                 .setNegativeButton("Annuleren", null).create();
         String[] naamPer = new String[min.length];
-        for (int i = 0; i < min.length; i++) naamPer[i] = min[i] == 0 ? "Anders" : duur(min[i]);
+        for (int i = 0; i < min.length; i++) naamPer[i] = min[i] == 0 ? "Anders" : Grill.gerecht(min[i]).teken + " " + duur(min[i]);
         raster(l, naamPer, -1, i -> {
             d.dismiss();
             if (min[i] > 0) klaar.start(Tijd.nu() + min[i] * 60_000L, streng.isChecked());

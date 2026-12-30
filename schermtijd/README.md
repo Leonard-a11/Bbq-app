@@ -9,6 +9,8 @@ Android-app (Android 9 en hoger) om schermtijd per app te beperken. Staat los va
 - **Time-out** voor een tijd naar keuze: voor één app, een categorie of alle apps (behalve bellen en instellingen).
   Streng = niet eerder te stoppen en geen extra tijd.
 - **Inzicht**: week per dag, meest gebruikte apps, hoe vaak geopend en ontgrendeld, reeks dagen zonder extra tijd.
+- **De Grill**: een time-out is een gerecht op de barbecue. Gehaald = kolen (1 per 5 min, streng dubbel), te vroeg
+  gestopt of extra tijd genomen = aangebrand. Dagdoelen geven ook kolen; sparen voor zelfbedachte beloningen.
 - **Pincode** (optioneel) voor alles wat een beperking losser maakt. **Sneltegel** om een categorie uit te zetten.
 - **Tijd over** per app: in de app, in de vaste melding en in een widget voor het startscherm.
 - Seintje bij 5 minuten over. Is de tijd op, dan sluit de app met uitleg. Extra tijd: standaard 3× per dag
@@ -34,7 +36,7 @@ De app heeft geen internettoegang; alles blijft op de telefoon.
 
 Java zonder extra bibliotheken, in `app/src/main/java/app/schermtijd/`:
 `Meter`/`Teller` (gebruik tellen uit Androids gebruiksgegevens), `Regels`/`Blok`/`Groep` (limieten, bloktijden, categorieën,
-opslag), `WaakService` (kijkt alleen met scherm aan: elke seconde als er een app dicht is, anders elke 10 s tot 1 min), `BlokScherm`, `TijdWidget`, `SnelTegel`, `Slot` (pincode), `Inzicht`,
+opslag), `WaakService` (kijkt alleen met scherm aan: elke seconde als er een app dicht is, anders elke 10 s tot 1 min), `BlokScherm`, `TijdWidget`, `SnelTegel`, `Slot` (pincode), `Inzicht`, `Grill`/`GrillTab`/`GrillView` (spel),
 `HoofdActivity`/`AppActivity`/`BlokActivity`/`GroepActivity`/`InstellingenActivity` (schermen), `BewerkActivity` (bewaren/terug), `GlasBalk` (navigatie), `Ui` (bouwstenen).
 
 Bouwen: `./gradlew testReleaseUnitTest assembleRelease` (Android SDK nodig). De tests zetten

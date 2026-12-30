@@ -277,12 +277,35 @@ public class BewakingTest {
         assertEquals(1, regels.blokken.size());
     }
 
+    @Test public void gehaaldeTimeoutGeeftKolenEnMelding() {
+        regels.zetPauze(INSTA, "Instagram", nu + 15 * MIN, false);
+        service();
+        wacht(15 * 60 + 2);
+        assertEquals(3, regels.grill.saldo);
+        assertEquals(1, (int) regels.grill.klaar.get("Hotdog"));
+        NotificationManager m = c.getSystemService(NotificationManager.class);
+        assertEquals("🌭 Hotdog klaar! +3 kolen", shadowOf(m).getNotification(3).extras.getString(Notification.EXTRA_TITLE));
+    }
+
+    @Test public void stoppenWaarschuwtEnBrandtAan() {
+        regels.zetPauze(INSTA, "Instagram", nu + 60 * MIN, false);
+        AppActivity a = scherm(AppActivity.class, AppActivity.voor(c, INSTA), "leeg");
+        zoek(a.getWindow().getDecorView(), "Time-out stoppen").performClick();
+        assertTrue("eerst bevestigen", regels.heeftPauze(INSTA, nu));
+        android.app.AlertDialog d = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(regels.heeftPauze(INSTA, nu));
+        assertEquals(1, regels.grill.aangebrand);
+        assertTrue(regels.grill.verwerk(nu + 120 * MIN).isEmpty());
+    }
+
     @Test public void strengeTimeoutIsNietTeStoppen() {
-        regels.zetPauze(INSTA, nu + 10 * MIN, true);
+        regels.zetPauze(INSTA, "Instagram", nu + 10 * MIN, true);
         open(INSTA, nu);
         service();
         assertNull(zoek(bovenste(), "Nog 5 minuten"));
-        regels.zetPauze(INSTA, 0, false);
+        regels.zetPauze(INSTA, "Instagram", 0, false);
         assertTrue(regels.heeftPauze(INSTA, nu));
         assertFalse(regels.heeftPauze(INSTA, nu + 10 * MIN));
     }
@@ -305,7 +328,7 @@ public class BewakingTest {
     }
 
     @Test public void timeoutLooptVanzelfAf() {
-        regels.zetPauze("nl.yt", nu + 2 * MIN, false);
+        regels.zetPauze("nl.yt", "YouTube", nu + 2 * MIN, false);
         open("nl.yt", nu);
         service();
         assertEquals(1, aantalSchermen());
@@ -394,6 +417,24 @@ public class BewakingTest {
         h.kies(3);
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
         teken(h.getWindow().getDecorView(), v + "inzicht");
+        regels.grill.klaar.put("Hotdog", 4);
+        regels.grill.klaar.put("Spareribs", 2);
+        regels.grill.goud.put("Spareribs", 1);
+        regels.grill.verdiend = 168;
+        regels.grill.saldo = 118;
+        Grill.Beloning b1 = new Grill.Beloning();
+        b1.naam = "Mooie côte de boeuf";
+        b1.prijs = 300;
+        regels.grill.beloningen.add(b1);
+        h.kies(4);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+        View grill = h.getWindow().getDecorView();
+        assertNotNull(zoek(grill, "Hamburger op het vuur"));
+        teken(grill, v + "grill");
+        View schuif = zoek(grill, "Doelen van vandaag");
+        while (!(schuif instanceof android.widget.ScrollView)) schuif = (View) schuif.getParent();
+        schuif.scrollTo(0, 5000);
+        teken(grill, v + "grill2");
         scherm(InstellingenActivity.class, new Intent(), v + "instellingen");
         AppActivity a = scherm(AppActivity.class, AppActivity.voor(c, INSTA), v + "app");
         a.toonWeek(Meter.week(c));
