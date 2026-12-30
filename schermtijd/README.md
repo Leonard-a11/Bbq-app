@@ -30,7 +30,7 @@ De app heeft geen internettoegang; alles blijft op de telefoon.
 
 Java zonder extra bibliotheken, in `app/src/main/java/app/schermtijd/`:
 `Meter`/`Teller` (gebruik tellen uit Androids gebruiksgegevens), `Regels`/`Blok`/`Groep` (limieten, bloktijden, categorieën,
-opslag), `WaakService` (kijkt elke seconde, alleen met scherm aan), `BlokScherm`, `TijdWidget`,
+opslag), `WaakService` (kijkt alleen met scherm aan: elke seconde als er een app dicht is, anders elke 10 s tot 1 min), `BlokScherm`, `TijdWidget`,
 `HoofdActivity`/`AppActivity`/`BlokActivity`/`GroepActivity` (schermen), `Ui` (bouwstenen).
 
 Bouwen: `./gradlew testReleaseUnitTest assembleRelease` (Android SDK nodig). De tests zetten

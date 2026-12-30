@@ -81,7 +81,7 @@ class Regels {
         bewaar();
     }
 
-    private List<Groep> groepenUit(long nu) {
+    List<Groep> groepenUit(long nu) {
         List<Groep> l = new ArrayList<>();
         for (Groep g : groepen) if (g.uit(nu)) l.add(g);
         if (alles.uit(nu)) l.add(alles);
@@ -190,7 +190,9 @@ class Regels {
     // --- opslag ---
 
     void bewaar() {
-        if (opslag != null) opslag.edit().putString("regels", schrijf().toString()).apply();
+        if (opslag == null) return;
+        opslag.edit().putString("regels", schrijf().toString()).apply();
+        WaakService.kijkNu();
     }
 
     JSONObject schrijf() {

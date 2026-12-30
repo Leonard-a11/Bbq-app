@@ -4,13 +4,43 @@ import android.content.Context;
 
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
-/** Naam en stand van een app met een regel, voor melding en widget. */
+/** Naam en stand van een app met een regel. */
 class Stand {
     String id, naam;
     Regels.Status status;
+
+    /** Eén regel voor melding en widget. */
+    static class Regel {
+        final String naam, tekst;
+        final int kleur;
+
+        Regel(String naam, String tekst, int kleur) {
+            this.naam = naam;
+            this.tekst = tekst;
+            this.kleur = kleur;
+        }
+    }
+
+    /** Kort overzicht: een categorie die dicht is krijgt één regel in plaats van een per app. */
+    static List<Regel> overzicht(Context c, List<Stand> standen) {
+        ZoneId z = ZoneId.systemDefault();
+        List<Regel> uit = new ArrayList<>();
+        Set<String> gehad = new HashSet<>();
+        for (Groep g : Regels.van(c).groepenUit(Tijd.nu())) {
+            uit.add(new Regel(g.naam, g.uitTot == Groep.TOT_AAN ? "uit" : "dicht tot " + Tijd.klok(g.uitTot, z), R.color.rood));
+            gehad.addAll(g.apps);
+        }
+        for (Stand s : standen)
+            // Een app met extra tijd is wel open en blijft dus apart staan.
+            if (!gehad.contains(s.id) || !s.status.geblokkeerd)
+                uit.add(new Regel(s.naam, Tijd.stand(s.status, z), Ui.kleur(s.status)));
+        return uit;
+    }
 
     /** Alle apps met een regel, de app met de minste tijd over eerst. */
     static List<Stand> metRegel(Context c) {

@@ -55,7 +55,7 @@ public class BewakingTest {
 
     @Before public void klaarzetten() throws Exception {
         c = RuntimeEnvironment.getApplication();
-        for (Object[] v : new Object[][]{{Regels.class, "een"}, {Meter.class, "teller"}}) {
+        for (Object[] v : new Object[][]{{Regels.class, "een"}, {Meter.class, "teller"}, {WaakService.class, "actief"}}) {
             java.lang.reflect.Field f = ((Class<?>) v[0]).getDeclaredField((String) v[1]);
             f.setAccessible(true);
             f.set(null, null);
@@ -209,6 +209,36 @@ public class BewakingTest {
         dicht(INSTA, Tijd.nu());
         zoek(v, "Weer aanzetten").performClick();
         assertFalse(g.uit(Tijd.nu()));
+    }
+
+    String melding(String wat) {
+        return shadowOf(c.getSystemService(NotificationManager.class)).getNotification(1).extras.getString(wat);
+    }
+
+    @Test public void meldingVatCategorieSamen() {
+        voorbeeld();
+        regels.zetGroep(regels.groepen.get(0), nu + 5 * MIN);
+        service();
+        assertEquals("Socials: dicht tot 20:35", melding(Notification.EXTRA_TITLE));
+        assertEquals("Nieuws: dicht tot 21:15 · Een spel met een heel erg lange naam: dicht · +1", melding(Notification.EXTRA_TEXT));
+        regels.zetGroep(regels.groepen.get(0), 0);
+        open("nl.yt", Tijd.nu());
+        wacht(2);
+        assertEquals("YouTube: nog 55 min", melding(Notification.EXTRA_TITLE));
+        assertEquals("5 min van 1 u gebruikt", melding(Notification.EXTRA_TEXT));
+    }
+
+    @Test public void kijktMinderVaakAlsHetKan() {
+        assertEquals(60_000, WaakService.wacht(Stand.metRegel(c)));
+        regels.zetLimiet(INSTA, 30, 30);
+        assertEquals(10_000, WaakService.wacht(Stand.metRegel(c)));
+        service();
+        // een nieuwe regel werkt meteen, ook als de volgende controle pas later zou zijn
+        open("nl.yt", Tijd.nu());
+        regels.zetLimiet("nl.yt", 0, 0);
+        wacht(1);
+        assertEquals(1, aantalSchermen());
+        assertEquals(1000, WaakService.wacht(Stand.metRegel(c)));
     }
 
     @Test public void timeoutLooptVanzelfAf() {

@@ -21,6 +21,7 @@ class Meter {
     private static long tot;
     private static int opTot;
     private static String thuis;
+    private static long thuisGezien;
 
     static void bijwerken(Context c) {
         long nu = Tijd.nu();
@@ -32,7 +33,11 @@ class Meter {
             tot = Teller.datum(nu, z).minusDays(1).atStartOfDay(z).toInstant().toEpochMilli();
             opTot = 0;
         }
-        thuis = startscherm(c);
+        // Het startscherm verandert zelden; niet bij elke controle opnieuw opzoeken.
+        if (thuis == null || Math.abs(nu - thuisGezien) > 60_000) {
+            thuis = startscherm(c);
+            thuisGezien = nu;
+        }
         UsageEvents ev = c.getSystemService(UsageStatsManager.class).queryEvents(tot, nu + 1);
         if (ev != null) {
             UsageEvents.Event e = new UsageEvents.Event();
