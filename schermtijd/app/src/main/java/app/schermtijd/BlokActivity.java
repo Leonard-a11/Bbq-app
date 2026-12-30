@@ -3,19 +3,14 @@ package app.schermtijd;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.TimePickerDialog;
-import android.graphics.drawable.Drawable;
 import android.os.Bundle;
-import android.telecom.TelecomManager;
-import android.text.InputType;
 import android.view.Gravity;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 /** Bloktijd maken of wijzigen. Pas bij Bewaren wordt er iets vastgelegd. */
@@ -49,15 +44,7 @@ public class BlokActivity extends Activity {
         }
 
         LinearLayout l = Ui.scherm(this, bestaand == null ? "Nieuwe bloktijd" : "Bloktijd wijzigen");
-        naam = new EditText(this);
-        naam.setHint("Naam, bijvoorbeeld Nachtrust");
-        naam.setHintTextColor(getColor(R.color.zacht));
-        naam.setText(w.naam);
-        naam.setSingleLine();
-        naam.setTextSize(16);
-        naam.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        naam.setBackground(Ui.vlak(this, R.color.kaart, 12));
-        naam.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
+        naam = Ui.invoer(this, "Naam, bijvoorbeeld Nachtrust", w.naam);
         l.addView(naam, Ui.breed(this, 8));
 
         LinearLayout k = Ui.kaart(this);
@@ -99,6 +86,8 @@ public class BlokActivity extends Activity {
         alles = Ui.knop(this, "Alles", false, v -> kiesAlles());
         kop.addView(alles);
         l.addView(kop, Ui.breed(this, 20));
+        for (Groep g : r.groepen)
+            l.addView(Ui.knop(this, "Categorie " + g.naam, false, v -> wissel(g.apps)), Ui.breed(this, 8));
         appLijst = Ui.kaart(this);
         l.addView(appLijst, Ui.breed(this, 8));
         if (Apps.lijst.isEmpty()) Apps.laad(this, this::toonApps);
@@ -137,32 +126,18 @@ public class BlokActivity extends Activity {
         }, t / 60, t % 60, true).show();
     }
 
-    private void toonApps() {
-        appLijst.removeAllViews();
-        for (Apps.App a : Apps.lijst) {
-            CheckBox c = new CheckBox(this);
-            c.setText(a.naam);
-            c.setTextSize(16);
-            c.setTextColor(getColor(R.color.tekst));
-            c.setMinHeight(Ui.dp(this, 52));
-            Drawable.ConstantState cs = a.icoon.getConstantState();
-            Drawable i = cs == null ? a.icoon : cs.newDrawable(getResources()).mutate();
-            i.setBounds(0, 0, Ui.dp(this, 28), Ui.dp(this, 28));
-            c.setCompoundDrawablesRelative(null, null, i, null);
-            c.setChecked(w.apps.contains(a.id));
-            c.setOnCheckedChangeListener((v, aan) -> { if (aan) w.apps.add(a.id); else w.apps.remove(a.id); });
-            appLijst.addView(c, Ui.breed(this, 0));
-        }
+    private void toonApps() { Ui.vinkjes(this, appLijst, w.apps); }
+
+    /** Zet alle apps uit doel aan, of uit als ze al allemaal aan staan. */
+    private void wissel(Set<String> doel) {
+        if (w.apps.containsAll(doel)) w.apps.removeAll(doel);
+        else w.apps.addAll(doel);
+        toonApps();
     }
 
-    /** Alles aan (behalve bellen en instellingen, die wil je kunnen blijven gebruiken) of alles uit. */
     private void kiesAlles() {
-        Set<String> doel = new HashSet<>();
-        String bellen = getSystemService(TelecomManager.class).getDefaultDialerPackage();
-        List<Apps.App> l = Apps.lijst;
-        for (Apps.App a : l) if (!a.id.equals(bellen) && !a.id.equals("com.android.settings")) doel.add(a.id);
-        if (w.apps.containsAll(doel)) w.apps.clear();
-        else w.apps.addAll(doel);
+        if (w.apps.containsAll(Apps.zonderVaste(this))) w.apps.clear();
+        else w.apps.addAll(Apps.zonderVaste(this));
         toonApps();
     }
 

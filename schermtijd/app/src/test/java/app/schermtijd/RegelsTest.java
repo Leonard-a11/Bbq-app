@@ -88,6 +88,36 @@ public class RegelsTest {
         assertTrue(k.blokken.get(0).apps.contains("a"));
     }
 
+    @Test public void leestInstellingenVanVersie10() throws Exception {
+        r.zetLimiet("a", 45, 60);
+        JSONObject oud = r.schrijf();
+        oud.remove("groepen");
+        oud.remove("alles");
+        oud.remove("pauzeTot");
+        Regels k = new Regels();
+        k.lees(oud);
+        assertEquals(45, k.limieten.get("a")[0]);
+        assertEquals("Alle apps", k.alles.naam);
+    }
+
+    @Test public void timeoutHeftExtraTijdOp() throws Exception {
+        long nu = TellerTest.op("2026-03-02T12:00");
+        r.geefExtra("a", nu, LocalDate.of(2026, 3, 2));
+        Groep g = new Groep();
+        g.naam = "Socials";
+        g.apps.add("a");
+        r.groepen.add(g);
+        r.zetGroep(g, nu + 30 * MIN);
+        assertTrue(op("2026-03-02T12:01", 0).geblokkeerd);
+        Regels k = new Regels();
+        k.lees(new JSONObject(r.schrijf().toString()));
+        assertEquals(r.schrijf().toString(), k.schrijf().toString());
+        assertTrue(k.status("a", 0, nu, TellerTest.Z).geblokkeerd);
+        assertFalse(op("2026-03-02T12:30", 0).geblokkeerd);
+        r.zetGroep(g, Groep.TOT_AAN);
+        assertEquals("uit", Tijd.stand(op("2026-03-05T12:30", 0), TellerTest.Z));
+    }
+
     @Test public void teksten() {
         assertEquals("30 min", Tijd.over(29 * MIN + 1));
         assertEquals("40 sec", Tijd.over(39_500));

@@ -70,9 +70,12 @@ class BlokScherm {
         i.setImageDrawable(Apps.icoon(c, id));
         l.addView(i, new LinearLayout.LayoutParams(Ui.dp(t, 72), Ui.dp(t, 72)));
 
-        String kop = s.blok != null ? naam + " is dicht tot " + Tijd.klok(s.blokTot, z)
+        String kop = s.pauzeTot == Groep.TOT_AAN ? naam + " staat uit"
+                : s.dichtTot() > 0 ? naam + " is dicht tot " + Tijd.klok(s.dichtTot(), z)
                 : s.limiet == 0 ? naam + " is vandaag dicht" : "Je tijd voor " + naam + " is op";
-        String uitleg = s.blok != null ? s.blok.naam + ", " + s.blok.tijden()
+        String uitleg = s.pauzeTot == Groep.TOT_AAN ? "Je hebt " + s.pauzeVan + " uitgezet. Weer aanzetten kan in Schermtijd."
+                : s.pauzeTot > s.blokTot ? (s.pauzeVan == null ? "Time-out" : "Time-out voor " + s.pauzeVan)
+                : s.blok != null ? s.blok.naam + ", " + s.blok.tijden()
                 : s.limiet == 0 ? "Zo heb je het ingesteld."
                 : "Vandaag " + Tijd.duur(s.gebruikt) + " gebruikt van " + Tijd.duur(s.limiet) + ". Morgen kun je weer.";
         View k = Ui.tekst(t, kop, 26, R.color.tekst, true);

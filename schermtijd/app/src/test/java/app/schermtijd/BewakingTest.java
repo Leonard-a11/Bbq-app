@@ -190,6 +190,41 @@ public class BewakingTest {
         assertEquals(1, aantalSchermen());
     }
 
+    @Test public void categorieInEenKeerUitEnWeerAan() {
+        voorbeeld();
+        Groep g = regels.groepen.get(0);
+        HoofdActivity h = scherm(HoofdActivity.class, new Intent(), "leeg");
+        View v = h.getWindow().getDecorView();
+        service();
+        open(INSTA, Tijd.nu());
+        wacht(2);
+        assertFalse(regels.status(INSTA, 0, Tijd.nu(), java.time.ZoneId.systemDefault()).geblokkeerd);
+        zoek(v, "Uitzetten").performClick();
+        assertTrue(g.uit(Tijd.nu()));
+        assertTrue(regels.status("nl.app", 0, Tijd.nu(), java.time.ZoneId.systemDefault()).geblokkeerd);
+        wacht(2);
+        View b = bovenste();
+        assertNotNull(zoek(b, "Instagram staat uit"));
+        zoek(b, "Oké").performClick();
+        dicht(INSTA, Tijd.nu());
+        zoek(v, "Weer aanzetten").performClick();
+        assertFalse(g.uit(Tijd.nu()));
+    }
+
+    @Test public void timeoutLooptVanzelfAf() {
+        regels.zetPauze("nl.yt", nu + 2 * MIN);
+        open("nl.yt", nu);
+        service();
+        assertEquals(1, aantalSchermen());
+        assertNotNull(zoek(bovenste(), "YouTube is dicht tot 20:32"));
+        zoek(bovenste(), "Oké").performClick();
+        dicht("nl.yt", Tijd.nu());
+        wacht(121);
+        open("nl.yt", Tijd.nu());
+        wacht(2);
+        assertEquals(0, aantalSchermen());
+    }
+
     // --- schermen ---
 
     void voorbeeld() {
@@ -213,6 +248,16 @@ public class BewakingTest {
         b.apps.add("nl.app");
         regels.blokken.add(b);
         Apps.lijst = Apps.lees(c);
+        Groep g1 = new Groep();
+        g1.naam = "Socials";
+        g1.apps.add(INSTA);
+        g1.apps.add("nl.app");
+        regels.groepen.add(g1);
+        Groep g2 = new Groep();
+        g2.naam = "Nieuws";
+        g2.apps.add("nl.nu");
+        regels.groepen.add(g2);
+        regels.zetGroep(g2, nu + 45 * MIN);
     }
 
     void teken(View v, String naam) {
@@ -245,12 +290,16 @@ public class BewakingTest {
         assertNotNull(zoek(h.getWindow().getDecorView(), "Instagram"));
         shadowOf(c.getSystemService(android.os.PowerManager.class)).setIgnoringBatteryOptimizations(c.getPackageName(), true);
         h = scherm(HoofdActivity.class, new Intent(), v + "hoofd");
-        h.kies(true);
+        h.kies(1);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+        teken(h.getWindow().getDecorView(), v + "categorieen");
+        h.kies(2);
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
         teken(h.getWindow().getDecorView(), v + "bloktijden");
         AppActivity a = scherm(AppActivity.class, AppActivity.voor(c, INSTA), v + "app");
         a.toonWeek(Meter.week(c));
         teken(a.getWindow().getDecorView(), v + "app");
+        scherm(GroepActivity.class, new Intent().putExtra("nr", 0), v + "categorie");
         scherm(BlokActivity.class, new Intent().putExtra("nr", 0), v + "blok");
     }
 

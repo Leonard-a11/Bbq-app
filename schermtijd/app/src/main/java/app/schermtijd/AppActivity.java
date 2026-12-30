@@ -1,17 +1,14 @@
 package app.schermtijd;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Gravity;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.NumberPicker;
 import android.widget.Switch;
 import android.widget.TextView;
 
@@ -27,7 +24,7 @@ public class AppActivity extends Activity {
         @Override public void run() { ververs(); klok.postDelayed(this, 1000); }
     };
     private String app;
-    private TextView groot, uitleg;
+    private TextView groot, uitleg, pauze;
     private Ui.Balk balk;
     private Ui.Week week;
     private LinearLayout regels;
@@ -59,6 +56,12 @@ public class AppActivity extends Activity {
         p.height = Ui.dp(this, 8);
         k.addView(balk, p);
         l.addView(k, Ui.breed(this, 8));
+        pauze = Ui.knop(this, "", false, v -> {
+            Regels r = Regels.van(this);
+            if (r.heeftPauze(app, Tijd.nu())) { r.zetPauze(app, 0); ververs(); }
+            else Ui.vraagTimeout(this, Apps.naam(this, app), tot -> { r.zetPauze(app, tot); ververs(); });
+        });
+        l.addView(pauze, Ui.breed(this, 8));
 
         regels = new LinearLayout(this);
         regels.setOrientation(LinearLayout.VERTICAL);
@@ -109,11 +112,13 @@ public class AppActivity extends Activity {
         ZoneId z = ZoneId.systemDefault();
         Regels.Status s = Regels.van(this).status(app, Meter.vandaag().getOrDefault(app, 0L), Tijd.nu(), z);
         String st = Tijd.stand(s, z);
-        groot.setText(st.isEmpty() ? Tijd.duur(s.gebruikt) + " vandaag" : s.limietOp() && s.geblokkeerd && s.blok == null ? s.limiet == 0 ? "Vandaag dicht" : "Tijd is op"
+        groot.setText(st.isEmpty() ? Tijd.duur(s.gebruikt) + " vandaag" : s.limietOp() && s.geblokkeerd && s.dichtTot() == 0 ? s.limiet == 0 ? "Vandaag dicht" : "Tijd is op"
                 : st.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + st.substring(1));
         groot.setTextColor(getColor(st.isEmpty() ? R.color.tekst : Ui.kleur(s)));
         String u = s.limiet > 0 ? Tijd.duur(s.gebruikt) + " van " + Tijd.duur(s.limiet) + " gebruikt"
                 : st.isEmpty() ? "Geen limiet vandaag" : Tijd.duur(s.gebruikt) + " vandaag";
+        if (s.geblokkeerd && s.pauzeTot > 0) u += s.pauzeVan == null ? " · time-out" : " · " + s.pauzeVan;
+        pauze.setText(Regels.van(this).heeftPauze(app, Tijd.nu()) ? "Time-out stoppen" : "Time-out geven");
         if (s.extra) u += " · extra tijd";
         uitleg.setText(u);
         balk.setVisibility(s.limiet > 0 ? View.VISIBLE : View.GONE);
@@ -166,32 +171,7 @@ public class AppActivity extends Activity {
     }
 
     private void vraagLimiet(String dagen, int nu, Kies kies) {
-        LinearLayout l = Ui.rij(this);
-        l.setGravity(Gravity.CENTER);
-        l.setPadding(0, Ui.dp(this, 16), 0, 0);
-        NumberPicker uur = new NumberPicker(this), min = new NumberPicker(this);
-        uur.setMaxValue(23);
-        String[] vijf = new String[12];
-        for (int i = 0; i < 12; i++) vijf[i] = String.valueOf(i * 5);
-        min.setMaxValue(11);
-        min.setDisplayedValues(vijf);
-        int begin = nu < 0 ? 60 : nu;
-        uur.setValue(begin / 60);
-        min.setValue(begin % 60 / 5);
-        l.addView(uur);
-        l.addView(Ui.tekst(this, "  uur   ", 16, R.color.tekst, false));
-        l.addView(min);
-        l.addView(Ui.tekst(this, "  min", 16, R.color.tekst, false));
-        new AlertDialog.Builder(this).setTitle(dagen).setMessage("Bij 0 uur en 0 min is de app de hele dag dicht.").setView(l)
-                .setPositiveButton("Bewaren", (d, w) -> {
-                    uur.clearFocus();
-                    min.clearFocus();
-                    kies.minuten(uur.getValue() * 60 + min.getValue() * 5);
-                    toonRegels();
-                    ververs();
-                })
-                .setNegativeButton("Annuleren", null)
-                .setNeutralButton("Geen limiet", (d, w) -> { kies.minuten(-1); toonRegels(); ververs(); })
-                .show();
+        Ui.vraagDuur(this, dagen, "Bij 0 uur en 0 min is de app de hele dag dicht.", nu < 0 ? 60 : nu, "Bewaren", "Geen limiet",
+                m -> { kies.minuten(m); toonRegels(); ververs(); });
     }
 }

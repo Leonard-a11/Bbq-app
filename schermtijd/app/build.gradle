@@ -8,8 +8,10 @@ android {
         minSdk 28
         targetSdk 36
         // versienummer = bouwnummer van GitHub, zodat elke nieuwe apk een update is
-        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
-        versionName "1.0.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
+        // (+100 zodat dat altijd hoger is dan de met de hand gebouwde versies)
+        def bouw = System.getenv('GITHUB_RUN_NUMBER')
+        versionCode(bouw ? 100 + bouw.toInteger() : 2)
+        versionName "1.1.${bouw ?: '0'}"
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

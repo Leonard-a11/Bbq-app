@@ -36,7 +36,7 @@ class Tijd {
 
     /** Korte stand: "nog 25 min", "op", "dicht tot 07:00". */
     static String stand(Regels.Status s, ZoneId z) {
-        if (s.geblokkeerd) return s.blok != null ? "dicht tot " + klok(s.blokTot, z) : s.limiet == 0 ? "dicht" : "op";
+        if (s.geblokkeerd) return s.pauzeTot == Groep.TOT_AAN ? "uit" : s.dichtTot() > 0 ? "dicht tot " + klok(s.dichtTot(), z) : s.limiet == 0 ? "dicht" : "op";
         if (s.over == Regels.Status.ONBEPERKT) return "";
         // Zonder limiet zegt het aftellen tot een bloktijd uren van tevoren niets; noem dan de tijd.
         if (s.limiet < 0 && !s.extra && s.over > 3_600_000) return "open tot " + klok(s.straksVan, z);

@@ -22,8 +22,8 @@ jobs:
       - run: cp schermtijd/app/build/outputs/apk/release/app-release.apk Schermtijd.apk
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: schermtijd-v1.0.${{ github.run_number }}
-          name: Schermtijd 1.0.${{ github.run_number }}
+          tag_name: schermtijd-v1.1.${{ github.run_number }}
+          name: Schermtijd 1.1.${{ github.run_number }}
           body: Download Schermtijd.apk hieronder en open het bestand op je Android-telefoon.
           files: Schermtijd.apk
           # "latest" blijft van de BBQ-app

@@ -7,6 +7,7 @@ import android.content.pm.ResolveInfo;
 import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.telecom.TelecomManager;
 
 import java.text.Collator;
 import java.util.ArrayList;
@@ -56,6 +57,14 @@ class Apps {
         Collator co = Collator.getInstance(new Locale("nl"));
         l.sort((a, b) -> co.compare(a.naam, b.naam));
         return l;
+    }
+
+    /** Alle apps behalve bellen en instellingen; die wil je altijd kunnen gebruiken. */
+    static Set<String> zonderVaste(Context c) {
+        String bellen = c.getSystemService(TelecomManager.class).getDefaultDialerPackage();
+        Set<String> s = new HashSet<>();
+        for (App a : lijst) if (!a.id.equals(bellen) && !a.id.equals("com.android.settings")) s.add(a.id);
+        return s;
     }
 
     private static String zoekNaam(Context c, String id) {

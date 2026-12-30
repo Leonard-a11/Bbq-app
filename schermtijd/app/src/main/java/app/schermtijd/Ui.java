@@ -1,6 +1,7 @@
 package app.schermtijd;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
@@ -9,11 +10,18 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.NumberPicker;
 import android.widget.ScrollView;
 import android.widget.TextView;
+
+import java.util.Set;
+import java.util.function.LongConsumer;
 
 /** Bouwstenen voor de schermen. */
 class Ui {
@@ -118,6 +126,83 @@ class Ui {
         randen(buiten);
         a.setContentView(buiten);
         return kolom;
+    }
+
+    static EditText invoer(Context c, String hint, String waarde) {
+        EditText e = new EditText(c);
+        e.setHint(hint);
+        e.setHintTextColor(c.getColor(R.color.zacht));
+        e.setText(waarde);
+        e.setSingleLine();
+        e.setTextSize(16);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        e.setBackground(vlak(c, R.color.kaart, 12));
+        e.setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14));
+        return e;
+    }
+
+    /** Vult de kaart met een vinkje per app; vinkjes komen direct in gekozen. */
+    static void vinkjes(Context x, LinearLayout kaart, Set<String> gekozen) {
+        kaart.removeAllViews();
+        for (Apps.App a : Apps.lijst) {
+            CheckBox c = new CheckBox(x);
+            c.setText(a.naam);
+            c.setTextSize(16);
+            c.setTextColor(x.getColor(R.color.tekst));
+            c.setMinHeight(dp(x, 52));
+            Drawable.ConstantState cs = a.icoon.getConstantState();
+            Drawable i = cs == null ? a.icoon : cs.newDrawable(x.getResources()).mutate();
+            i.setBounds(0, 0, dp(x, 28), dp(x, 28));
+            c.setCompoundDrawablesRelative(null, null, i, null);
+            c.setChecked(gekozen.contains(a.id));
+            c.setOnCheckedChangeListener((v, aan) -> { if (aan) gekozen.add(a.id); else gekozen.remove(a.id); });
+            kaart.addView(c, breed(x, 0));
+        }
+    }
+
+    interface Minuten { void kies(int m); }
+
+    /** Vraagt uren en minuten. Met leeg != null komt er een derde knop die -1 geeft. */
+    static void vraagDuur(Context c, String titel, String uitleg, int begin, String ok, String leeg, Minuten klaar) {
+        LinearLayout l = rij(c);
+        l.setGravity(Gravity.CENTER);
+        l.setPadding(0, dp(c, 16), 0, 0);
+        NumberPicker uur = new NumberPicker(c), min = new NumberPicker(c);
+        uur.setMaxValue(23);
+        String[] vijf = new String[12];
+        for (int i = 0; i < 12; i++) vijf[i] = String.valueOf(i * 5);
+        min.setMaxValue(11);
+        min.setDisplayedValues(vijf);
+        uur.setValue(begin / 60);
+        min.setValue(begin % 60 / 5);
+        l.addView(uur);
+        l.addView(tekst(c, "  uur   ", 16, R.color.tekst, false));
+        l.addView(min);
+        l.addView(tekst(c, "  min", 16, R.color.tekst, false));
+        AlertDialog.Builder b = new AlertDialog.Builder(c).setTitle(titel).setMessage(uitleg).setView(l)
+                .setPositiveButton(ok, (d, w) -> {
+                    uur.clearFocus();
+                    min.clearFocus();
+                    klaar.kies(uur.getValue() * 60 + min.getValue() * 5);
+                })
+                .setNegativeButton("Annuleren", null);
+        if (leeg != null) b.setNeutralButton(leeg, (d, w) -> klaar.kies(-1));
+        b.show();
+    }
+
+    /** Vraagt hoe lang een time-out duurt en geeft het eindmoment. */
+    static void vraagTimeout(Context c, String naam, LongConsumer klaar) {
+        int[] min = {15, 30, 60, 120, 240};
+        String[] keuze = new String[min.length + 1];
+        for (int i = 0; i < min.length; i++) keuze[i] = Tijd.limiet(min[i]);
+        keuze[min.length] = "Zelf kiezen…";
+        new AlertDialog.Builder(c).setTitle("Time-out voor " + naam)
+                .setItems(keuze, (d, i) -> {
+                    if (i < min.length) klaar.accept(Tijd.nu() + min[i] * 60_000L);
+                    else vraagDuur(c, "Time-out voor " + naam, "Hoe lang?", 45, "Starten", null,
+                            m -> { if (m > 0) klaar.accept(Tijd.nu() + m * 60_000L); });
+                })
+                .setNegativeButton("Annuleren", null).show();
     }
 
     static int kleur(Regels.Status s) {

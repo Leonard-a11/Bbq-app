@@ -4,6 +4,8 @@ Android-app (Android 9 en hoger) om schermtijd per app te beperken. Staat los va
 
 - **Limiet per app per dag**, apart voor ma t/m vr en za/zo. 0 minuten = hele dag dicht.
 - **Bloktijden**: gekozen apps dicht op vaste uren en dagen, ook over middernacht.
+- **Categorieën**: zelf apps bij elkaar zetten (bijv. Socials) en die in één keer uitzetten, of een time-out geven.
+- **Time-out** voor een tijd naar keuze: voor één app, een categorie of alle apps (behalve bellen en instellingen).
 - **Tijd over** per app: in de app, in de vaste melding en in een widget voor het startscherm.
 - Seintje bij 5 minuten over. Is de tijd op, dan sluit de app met uitleg. Extra tijd: 3× per dag
   5 minuten per app (`EXTRA_MIN` en `EXTRA_KEER` in `Regels.java`).
@@ -27,9 +29,9 @@ De app heeft geen internettoegang; alles blijft op de telefoon.
 ## Techniek
 
 Java zonder extra bibliotheken, in `app/src/main/java/app/schermtijd/`:
-`Meter`/`Teller` (gebruik tellen uit Androids gebruiksgegevens), `Regels`/`Blok` (limieten, bloktijden,
+`Meter`/`Teller` (gebruik tellen uit Androids gebruiksgegevens), `Regels`/`Blok`/`Groep` (limieten, bloktijden, categorieën,
 opslag), `WaakService` (kijkt elke seconde, alleen met scherm aan), `BlokScherm`, `TijdWidget`,
-`HoofdActivity`/`AppActivity`/`BlokActivity` (schermen), `Ui` (bouwstenen).
+`HoofdActivity`/`AppActivity`/`BlokActivity`/`GroepActivity` (schermen), `Ui` (bouwstenen).
 
 Bouwen: `./gradlew testReleaseUnitTest assembleRelease` (Android SDK nodig). De tests zetten
 schermafbeeldingen in `app/build/schermen/`. Elke wijziging op `main` bouwt een apk bij Releases
