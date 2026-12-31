@@ -264,15 +264,12 @@ public class HoofdActivity extends Activity {
         long nu = Tijd.nu();
         for (Groep g : r.groepen) if (!g.uit(nu)) l.add(g);
         if (!r.alles.uit(nu)) l.add(r.alles);
-        if (l.isEmpty()) {
-            Toast.makeText(this, "Alles is al dicht", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String[] n = new String[l.size()];
-        for (int i = 0; i < n.length; i++) n[i] = l.get(i).naam;
-        if (n.length == 1) timeout(l.get(0));
-        else Ui.dialoog(this).setTitle("Time-out voor")
-                .setItems(n, (d, i) -> timeout(l.get(i))).setNegativeButton("Annuleren", null).show();
+        String[] n = new String[l.size() + 1];
+        for (int i = 0; i < l.size(); i++) n[i] = l.get(i).naam;
+        n[l.size()] = "🔥 Hardcore: hele telefoon";
+        Ui.dialoog(this).setTitle("Time-out voor")
+                .setItems(n, (d, i) -> { if (i < l.size()) timeout(l.get(i)); else Ui.vraagHardcore(this); })
+                .setNegativeButton("Annuleren", null).show();
     }
 
     private void timeout(Groep g) {

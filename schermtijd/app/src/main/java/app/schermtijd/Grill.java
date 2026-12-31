@@ -41,9 +41,11 @@ class Grill {
         String sleutel, naam;
         long start, eind;
         boolean streng, mislukt;
+        /** Hele telefoon dicht: nog eens dubbel. */
+        boolean hard;
 
         /** Kolen zonder hittereeks. */
-        int waarde() { return kolen(minuten(), streng); }
+        int waarde() { return kolen(minuten(), streng) * (hard ? 2 : 1); }
 
         int boete() { return Math.max(BOETE_MIN, 2 * waarde()); }
 
@@ -213,7 +215,7 @@ class Grill {
             if (k.mislukt) continue;
             int telt = (int) Math.max(0, (k.eind - Math.max(k.start, betaaldTot) + 30_000) / 60_000);
             betaaldTot = Math.max(betaaldTot, k.eind);
-            int kolen = kolen(telt, k.streng) * factor(hitte);
+            int kolen = kolen(telt, k.streng) * (k.hard ? 2 : 1) * factor(hitte);
             if (telt >= 15) hitte++;
             telMee(telt, k);
             if (kolen == 0) continue;
@@ -295,7 +297,7 @@ class Grill {
     JSONObject schrijf() throws JSONException {
         JSONArray vuur = new JSONArray(), bel = new JSONArray();
         for (Kook k : opVuur) vuur.put(new JSONObject().put("sleutel", k.sleutel).put("naam", k.naam).put("start", k.start)
-                .put("eind", k.eind).put("streng", k.streng).put("mislukt", k.mislukt));
+                .put("eind", k.eind).put("streng", k.streng).put("mislukt", k.mislukt).put("hard", k.hard));
         for (Beloning b : beloningen) bel.put(new JSONObject().put("naam", b.naam).put("prijs", b.prijs));
         return new JSONObject().put("verdiend", verdiend).put("saldo", saldo).put("aangebrand", aangebrand)
                 .put("doelReeks", doelReeks).put("hitte", hitte)
@@ -329,6 +331,7 @@ class Grill {
             k.eind = j.getLong("eind");
             k.streng = j.getBoolean("streng");
             k.mislukt = j.getBoolean("mislukt");
+            k.hard = j.optBoolean("hard");
             opVuur.add(k);
         }
         a = o.getJSONArray("beloningen");

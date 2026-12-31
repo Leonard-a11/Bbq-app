@@ -302,6 +302,117 @@ public class BewakingTest {
         assertTrue(regels.grill.verwerk(nu + 120 * MIN).isEmpty());
     }
 
+    void naar(String van, String app) {
+        dicht(van, Tijd.nu());
+        open(app, Tijd.nu());
+        wacht(2);
+    }
+
+    @Test public void hardcoreSluitHeleTelefoonBehalveBellen() {
+        shadowOf(c.getSystemService(android.telecom.TelecomManager.class)).setDefaultDialer("nl.bel");
+        android.media.AudioManager geluid = c.getSystemService(android.media.AudioManager.class);
+        service();
+        open("nl.nu", Tijd.nu());
+        wacht(1);
+        regels.startHardcore(30);
+        wacht(3);
+        assertEquals("ook zonder regel voor die app", 1, aantalSchermen());
+        assertTrue(shadowOf(c).getNextStartedActivity().hasCategory(Intent.CATEGORY_HOME));
+        naar("nl.nu", THUIS);
+        assertEquals("ook op het startscherm", 1, aantalSchermen());
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+        teken(bovenste(), "hardcore");
+        bovenste().dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK));
+        assertEquals("terugknop doet niets", 1, aantalSchermen());
+
+        // scherm uit en weer aan
+        c.sendBroadcast(new Intent(Intent.ACTION_SCREEN_OFF));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(0, aantalSchermen());
+        c.sendBroadcast(new Intent(Intent.ACTION_SCREEN_ON));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("na ontgrendelen meteen terug", 1, aantalSchermen());
+
+        // zelf bellen
+        while (shadowOf(c).getNextStartedActivity() != null) { }
+        zoek(bovenste(), "Bellen").performClick();
+        assertEquals(Intent.ACTION_DIAL, shadowOf(c).getNextStartedActivity().getAction());
+        wacht(3);
+        assertEquals(0, aantalSchermen());
+        naar(THUIS, "nl.bel");
+        wacht(60);
+        assertEquals("telefoon-app blijft open", 0, aantalSchermen());
+        naar("nl.bel", INSTA);
+        assertEquals("andere app niet", 1, aantalSchermen());
+        naar(INSTA, THUIS);
+        // "Bellen" is geen sluiproute naar andere apps
+        zoek(bovenste(), "Bellen").performClick();
+        naar(THUIS, INSTA);
+        assertEquals(1, aantalSchermen());
+
+        // gebeld worden
+        geluid.setMode(android.media.AudioManager.MODE_RINGTONE);
+        wacht(2);
+        assertEquals(0, aantalSchermen());
+        geluid.setMode(android.media.AudioManager.MODE_NORMAL);
+        wacht(2);
+        assertEquals(1, aantalSchermen());
+
+        wacht(30 * 60);
+        assertEquals("na afloop open", 0, aantalSchermen());
+        assertEquals("4 per 5 minuten", 24, regels.grill.saldo);
+    }
+
+    @Test public void hardcoreNoodstop() {
+        service();
+        regels.startHardcore(15);
+        wacht(5);
+        zoek(bovenste(), "Toch niet").performClick();
+        wacht(1);
+        assertEquals(0, aantalSchermen());
+        assertEquals("eerste minuut gratis", 0, regels.grill.saldo);
+
+        regels.startHardcore(15);
+        wacht(70);
+        zoek(bovenste(), "Noodstop (−24").performClick();
+        wacht(10);
+        zoek(bovenste(), "Denk er nog").performClick();
+        assertNotNull("te vroeg", regels.hardcore(Tijd.nu()));
+        wacht(21);
+        zoek(bovenste(), "Ja, stop").performClick();
+        wacht(1);
+        assertEquals(0, aantalSchermen());
+        assertEquals(-24, regels.grill.saldo);
+    }
+
+    @Test public void hardcoreKanNooitBlijvenHangen() throws Exception {
+        service();
+        regels.startHardcore(15);
+        long start = Tijd.nu();
+        wacht(2);
+        // overleeft opnieuw opstarten
+        Regels k = new Regels();
+        k.lees(new org.json.JSONObject(regels.schrijf().toString()));
+        assertTrue(k.hardcore(Tijd.nu()).hard);
+        // klok een dag terug
+        assertNull(k.hardcore(start - 1440 * MIN));
+        // toegang ingetrokken
+        shadowOf(c.getSystemService(AppOpsManager.class)).setMode(AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(), c.getPackageName(), AppOpsManager.MODE_IGNORED);
+        wacht(2);
+        assertEquals(0, aantalSchermen());
+    }
+
+    @Test public void hardcoreKiezen() {
+        HoofdActivity h = scherm(HoofdActivity.class, new Intent(), "leeg");
+        Ui.vraagHardcore(h);
+        View d = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+        teken(d, "hardkeuze");
+        zoek(d, "🍔").performClick();
+        assertEquals(30, regels.hardcore(Tijd.nu()).minuten());
+    }
+
     @Test public void strengeTimeoutIsNietTeStoppen() {
         regels.zetPauze(INSTA, "Instagram", nu + 10 * MIN, true);
         open(INSTA, nu);

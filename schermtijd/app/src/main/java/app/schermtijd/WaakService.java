@@ -32,6 +32,7 @@ public class WaakService extends Service {
     private final Handler klok = new Handler(Looper.getMainLooper());
     private final Set<String> gewaarschuwd = new HashSet<>();
     private BlokScherm blokScherm;
+    private HardScherm hardScherm;
     private String laatsteTekst = "";
     private boolean beoordeelt;
     private long widgetMinuut, wachttijd = 1000;
@@ -70,6 +71,7 @@ public class WaakService extends Service {
             else {
                 klok.removeCallbacks(tik);
                 blokScherm.weg();
+                hardScherm.weg();
                 Slot.dicht();
             }
         }
@@ -79,6 +81,7 @@ public class WaakService extends Service {
     public void onCreate() {
         actief = this;
         blokScherm = new BlokScherm(this);
+        hardScherm = new HardScherm(this);
         NotificationManager m = getSystemService(NotificationManager.class);
         NotificationChannel stil = new NotificationChannel(STIL, "Tijd over (vaste melding)", NotificationManager.IMPORTANCE_LOW);
         stil.setShowBadge(false);
@@ -106,6 +109,7 @@ public class WaakService extends Service {
         klok.removeCallbacks(tik);
         unregisterReceiver(scherm);
         blokScherm.weg();
+        hardScherm.weg();
     }
 
     @Override
@@ -126,13 +130,29 @@ public class WaakService extends Service {
     }
 
     private void controleer() {
-        if (!Toegang.gebruik(this)) return;
+        if (!Toegang.gebruik(this)) {
+            hardScherm.weg();
+            return;
+        }
         Meter.bijwerken(this);
         Regels regels = Regels.van(this);
         ZoneId z = ZoneId.systemDefault();
         long nu = Tijd.nu();
         Map<String, Long> gebruik = Meter.vandaag();
         Set<String> open = Meter.inBeeld();
+
+        Grill.Kook hard = regels.hardcore(nu);
+        if (hard == null) hardScherm.weg();
+        else {
+            hardScherm.bijwerken(hard, open, nu);
+            if (hardScherm.zichtbaar()) {
+                blokScherm.weg();
+                beloon(regels, z);
+                toonMelding("Hardcore: nog " + Tijd.over(hard.eind - nu), "Je telefoon gaat open om " + Tijd.klok(hard.eind, z),
+                        (int) (100 * (nu - hard.start) / (hard.eind - hard.start)));
+                return;
+            }
+        }
 
         if (blokScherm.zichtbaar()) {
             // Ga opzij voor bijvoorbeeld een inkomend gesprek.
@@ -162,7 +182,7 @@ public class WaakService extends Service {
         List<Stand> standen = Stand.metRegel(this);
         beloon(regels, z);
         toonStand(nuOpen, standen, z);
-        wachttijd = wacht(standen);
+        wachttijd = hard != null ? 1000 : wacht(standen);
         if (nu / 60_000 != widgetMinuut) {
             widgetMinuut = nu / 60_000;
             TijdWidget.werkBij(this);
@@ -225,6 +245,10 @@ public class WaakService extends Service {
             if (l.size() > 3) rest.append(" · +").append(l.size() - 3);
             tekst = rest.toString();
         }
+        toonMelding(kop, tekst, procent);
+    }
+
+    private void toonMelding(String kop, String tekst, int procent) {
         String alles = kop + "\n" + tekst;
         if (alles.equals(laatsteTekst)) return;
         laatsteTekst = alles;

@@ -296,6 +296,38 @@ class Ui {
         d.show();
     }
 
+    /** Start een time-out voor de hele telefoon. */
+    static void vraagHardcore(Context c) {
+        if (!Toegang.overlay(c) || !Toegang.gebruik(c)) {
+            dialoog(c).setTitle("Eerst toestemming nodig").setMessage("Hardcore werkt alleen als Schermtijd over andere apps heen mag tekenen en je gebruik mag zien.")
+                    .setPositiveButton("Toestaan", (d, w) -> { if (Toegang.gebruik(c)) Toegang.vraagOverlay(c); else Toegang.vraagGebruik(c); })
+                    .setNegativeButton("Annuleren", null).show();
+            return;
+        }
+        IntConsumer start = m -> {
+            Regels.van(c).startHardcore(m);
+            WaakService.start(c);
+        };
+        int[] min = {15, 30, 60, 120, 240, 0};
+        LinearLayout l = new LinearLayout(c);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(dp(c, 20), dp(c, 12), dp(c, 20), dp(c, 12));
+        l.addView(tekst(c, "Je hele telefoon gaat dicht, ook na ontgrendelen of opnieuw opstarten. Alleen bellen kan nog. "
+                + "Je verdient 4 keer zoveel kolen, maar stoppen kost er 8 keer zoveel. De eerste minuut mag je je nog bedenken.", 15, R.color.zacht, false));
+        LinearLayout knoppen = new LinearLayout(c);
+        knoppen.setOrientation(LinearLayout.VERTICAL);
+        l.addView(knoppen, breed(c, 16));
+        AlertDialog d = dialoog(c).setTitle("🔥 Hardcore").setView(l).setNegativeButton("Annuleren", null).create();
+        String[] naam = new String[min.length];
+        for (int i = 0; i < min.length; i++) naam[i] = min[i] == 0 ? "Anders" : Grill.gerecht(min[i]).teken + " " + duur(min[i]);
+        raster(knoppen, naam, -1, i -> {
+            d.dismiss();
+            if (min[i] > 0) start.accept(min[i]);
+            else vraagDuur(c, "🔥 Hardcore", "Hoe lang? Hoogstens 8 uur.", 45, "Starten", null, x -> { if (x > 0) start.accept(x); });
+        });
+        d.show();
+    }
+
     private static String duur(int min) { return Tijd.duur(min * 60_000L); }
 
     /** Regel met links een naam en rechts de waarde; tikken wijzigt. */

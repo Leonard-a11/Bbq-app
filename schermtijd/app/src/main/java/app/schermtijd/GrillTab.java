@@ -85,6 +85,8 @@ class GrillTab {
             l.addView(inzet, Ui.breed(a, 12));
         } else l.addView(Ui.knop(a, "Time-out starten", true, x -> timeout.run()), Ui.breed(a, 14));
 
+        l.addView(Ui.knop(a, "🔥 Hardcore: hele telefoon dicht", false, x -> Ui.vraagHardcore(a)), Ui.breed(a, k == null ? 10 : 14));
+
         int rang = g.rang();
         l = kaart(null);
         LinearLayout rij = Ui.rij(a);

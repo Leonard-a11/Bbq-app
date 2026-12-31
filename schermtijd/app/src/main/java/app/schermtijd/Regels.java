@@ -85,6 +85,28 @@ class Regels {
         bewaar();
     }
 
+    // --- hardcore: de hele telefoon dicht ---
+
+    private static final String HARD = "hardcore";
+
+    void startHardcore(int minuten) {
+        long nu = Tijd.nu();
+        grill.start(HARD, "Hele telefoon", nu, nu + Math.min(Grill.MAX_MINUTEN, minuten) * 60_000L, true);
+        grill.lopend(HARD).hard = true;
+        bewaar();
+    }
+
+    /** De lopende hardcore time-out of null. Is de klok ver teruggezet, dan telt hij niet: anders blijft de telefoon dicht. */
+    Grill.Kook hardcore(long nu) {
+        Grill.Kook k = grill.lopend(HARD);
+        return k == null || k.eind <= nu || nu < k.start - 60_000 ? null : k;
+    }
+
+    void stopHardcore() {
+        grill.stop(HARD, Tijd.nu());
+        bewaar();
+    }
+
     boolean pauzeIsStreng(String app, long nu) { return pauzeStreng.contains(app) && heeftPauze(app, nu); }
 
     boolean heeftPauze(String app, long nu) { return pauzeTot.getOrDefault(app, 0L) > nu; }
