@@ -76,7 +76,7 @@ class Regels {
 
     void zetPauze(String app, String naam, long tot, boolean streng) {
         if (tot == 0 && pauzeIsStreng(app, Tijd.nu())) return;
-        if (tot == 0) grill.stop(app);
+        if (tot == 0) grill.stop(app, Tijd.nu());
         else grill.start(app, naam, Tijd.nu(), tot, streng);
         if (tot == 0) pauzeTot.remove(app);
         else pauzeTot.put(app, tot);
@@ -95,7 +95,7 @@ class Regels {
     void zetGroep(Groep g, long tot, boolean streng) {
         if (tot == 0 && g.streng && g.uit(Tijd.nu())) return;
         // Uitzetten zonder eindtijd is geen time-out en ligt dus niet op de grill.
-        if (tot == 0 || tot == Groep.TOT_AAN) grill.stop(g.id);
+        if (tot == 0 || tot == Groep.TOT_AAN) grill.stop(g.id, Tijd.nu());
         else grill.start(g.id, g.naam, Tijd.nu(), tot, streng);
         g.streng = streng;
         g.uitTot = tot;
@@ -124,6 +124,15 @@ class Regels {
         for (Groep g : groepen)
             if (g.limiet(dag) >= 0 && g.gebruikt(gebruik) > (g.limiet(dag) + 1) * 60_000L) return false;
         return true;
+    }
+
+    /** Wat extra tijd voor deze app nu kost. */
+    int prijsExtra(String app, long nu) {
+        int p = 0;
+        Grill.Kook k = heeftPauze(app, nu) ? grill.lopend(app) : null;
+        if (k != null) p += k.boete();
+        for (Groep g : groepenUit(nu)) if (g.apps.contains(app) && (k = grill.lopend(g.id)) != null) p += k.boete();
+        return p == 0 ? Grill.BOETE_EXTRA : p;
     }
 
     /** Het gerecht van een time-out waar deze app in zit, of null. */
@@ -177,8 +186,9 @@ class Regels {
         extraKeer.merge(app, 1, Integer::sum);
         vrijTot.put(app, nu + extraMin * 60_000L);
         grill.extraGenomen(dag);
-        for (Groep g : groepenUit(nu)) if (g.apps.contains(app)) grill.mislukt(g.id);
-        if (heeftPauze(app, nu)) grill.mislukt(app);
+        boolean verbrand = heeftPauze(app, nu) && grill.mislukt(app);
+        for (Groep g : groepenUit(nu)) if (g.apps.contains(app)) verbrand |= grill.mislukt(g.id);
+        if (!verbrand) grill.boeteExtra();
         bewaar();
         return true;
     }

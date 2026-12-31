@@ -289,6 +289,7 @@ public class BewakingTest {
 
     @Test public void stoppenWaarschuwtEnBrandtAan() {
         regels.zetPauze(INSTA, "Instagram", nu + 60 * MIN, false);
+        Tijd.verschuiving += 2 * MIN;
         AppActivity a = scherm(AppActivity.class, AppActivity.voor(c, INSTA), "leeg");
         zoek(a.getWindow().getDecorView(), "Time-out stoppen").performClick();
         assertTrue("eerst bevestigen", regels.heeftPauze(INSTA, nu));
@@ -297,6 +298,7 @@ public class BewakingTest {
         shadowOf(Looper.getMainLooper()).idle();
         assertFalse(regels.heeftPauze(INSTA, nu));
         assertEquals(1, regels.grill.aangebrand);
+        assertEquals(-24, regels.grill.saldo);
         assertTrue(regels.grill.verwerk(nu + 120 * MIN).isEmpty());
     }
 
@@ -420,6 +422,9 @@ public class BewakingTest {
         regels.grill.klaar.put("Hotdog", 4);
         regels.grill.klaar.put("Spareribs", 2);
         regels.grill.goud.put("Spareribs", 1);
+        regels.grill.hitte = 4;
+        if (v.startsWith("donker")) regels.grill.neemAan(3, nu);
+        regels.grill.voortgang = 310;
         regels.grill.verdiend = 168;
         regels.grill.saldo = 118;
         Grill.Beloning b1 = new Grill.Beloning();
@@ -433,7 +438,7 @@ public class BewakingTest {
         teken(grill, v + "grill");
         View schuif = zoek(grill, "Doelen van vandaag");
         while (!(schuif instanceof android.widget.ScrollView)) schuif = (View) schuif.getParent();
-        schuif.scrollTo(0, 5000);
+        schuif.scrollTo(0, 860);
         teken(grill, v + "grill2");
         scherm(InstellingenActivity.class, new Intent(), v + "instellingen");
         AppActivity a = scherm(AppActivity.class, AppActivity.voor(c, INSTA), v + "app");

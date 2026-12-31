@@ -47,6 +47,7 @@ public class GrillTest {
         assertEquals(1, g.aangebrand);
         assertTrue(g.verwerk(nu + 31 * MIN).isEmpty());
         assertEquals("niet dubbel geteld", 1, g.aangebrand);
+        assertEquals("dubbele opbrengst kwijt", -12, g.saldo);
     }
 
     @Test public void uitzettenZonderEindtijdIsGeenGerecht() {
@@ -77,9 +78,56 @@ public class GrillTest {
         assertEquals(2, g.beoordeel(r, week(1, 50, 50, 50, 50, 50, 20, 10), APPS, DAG.plusDays(1)).size());
         assertEquals(20, g.saldo);
         assertTrue(g.beoordeel(r, week(1, 50, 50, 50, 50, 50, 20, 10), APPS, DAG.plusDays(1)).isEmpty());
-        // daarna een dag over de limiet: niets en de reeks begint opnieuw
-        assertTrue(g.beoordeel(r, week(2, 50, 50, 50, 50, 20, 90, 10), APPS, DAG.plusDays(2)).isEmpty());
+        // daarna een dag over de limiet: boete en de reeks begint opnieuw
+        assertEquals("[Niet binnen je limieten gebleven. −10 kolen]", g.beoordeel(r, week(2, 50, 50, 50, 50, 20, 90, 10), APPS, DAG.plusDays(2)).toString());
+        assertEquals(10, g.saldo);
         assertEquals(0, g.doelReeks);
+    }
+
+    @Test public void stoppenKostDubbelMaarEersteMinuutNiet() {
+        g.saldo = g.verdiend = 155;
+        g.start("a", "A", NU, NU + 60 * MIN, false);
+        g.stop("a", NU + 30_000);
+        assertEquals(155, g.saldo);
+        assertEquals(0, g.aangebrand);
+        g.hitte = 5;
+        g.start("a", "A", NU, NU + 60 * MIN, false);
+        g.stop("a", NU + 2 * MIN);
+        assertEquals(131, g.saldo);
+        assertEquals("rang kan zakken", 0, g.rang());
+        assertEquals(0, g.hitte);
+        for (int i = 0; i < 5; i++) {
+            g.start("a", "A", NU, NU + 480 * MIN, false);
+            g.stop("a", NU + 2 * MIN);
+        }
+        assertEquals("bodem", Grill.DIEPSTE, g.saldo);
+        assertEquals(0, g.verdiend);
+    }
+
+    @Test public void hittereeksVerdubbelt() {
+        long t = NU;
+        for (int i = 0; i < 4; i++) {
+            g.start("a", "A", t, t + 15 * MIN, false);
+            g.verwerk(t += 15 * MIN);
+        }
+        assertEquals(3 + 3 + 3 + 6, g.saldo);
+    }
+
+    @Test public void uitdagingHalenOfVerliezen() {
+        g.neemAan(1, NU);
+        long t = NU;
+        for (int i = 0; i < 3; i++) {
+            g.start("a", "A", t, t + 120 * MIN, false);
+            t += 120 * MIN;
+            java.util.List<String> l = g.verwerk(t);
+            assertEquals(i == 2, l.contains("Uitdaging Low & slow gehaald! +80 kolen"));
+        }
+        assertEquals(-1, g.uitdaging);
+        assertEquals(3 * 24 + 80, g.saldo);
+        g.neemAan(0, t);
+        assertTrue(g.verwerk(t + 2 * 1440 * MIN).isEmpty());
+        assertEquals("[Uitdaging Lunchrush niet gehaald. −20 kolen, Gezakt naar Grillhulp.]", g.verwerk(t + 3 * 1440 * MIN).toString());
+        assertEquals(132, g.saldo);
     }
 
     @Test public void rangEnInwisselen() throws Exception {

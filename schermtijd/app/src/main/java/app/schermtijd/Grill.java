@@ -30,8 +30,11 @@ class Grill {
             new Gerecht("🍗", "Kippenpoot", 60), new Gerecht("🍖", "Spareribs", 120),
             new Gerecht("🥪", "Pulled pork", 240), new Gerecht("🥩", "Brisket", 480)};
     static final String[] RANG = {"Grillhulp", "Worstenbakker", "Grillmeester", "Rookmeester", "Pitmaster", "BBQ-legende"};
-    static final int[] RANG_VANAF = {0, 100, 300, 700, 1500, 3000};
+    static final int[] RANG_VANAF = {0, 150, 500, 1500, 4000, 10000};
     static final int DAGDOEL = 10, WEEKBONUS = 50, MAX_MINUTEN = 480;
+    /** Straffen. Stoppen kost het dubbele van wat de time-out had opgeleverd. */
+    static final int BOETE_MIN = 5, BOETE_EXTRA = 5, BOETE_DAG = 10, DIEPSTE = -100;
+    private static final long BEDENKTIJD = 60_000;
 
     /** Een lopende time-out. */
     static class Kook {
@@ -39,9 +42,76 @@ class Grill {
         long start, eind;
         boolean streng, mislukt;
 
+        /** Kolen zonder hittereeks. */
+        int waarde() { return kolen(minuten(), streng); }
+
+        int boete() { return Math.max(BOETE_MIN, 2 * waarde()); }
+
+        /** De eerste minuut kun je je nog bedenken. */
+        boolean gratisStoppen(long nu) { return nu - start < BEDENKTIJD; }
+
         int minuten() { return (int) ((eind - start + 30_000) / 60_000); }
 
         Gerecht gerecht() { return Grill.gerecht(minuten()); }
+    }
+
+    /** Vrijwillige uitdaging met inzet: halen levert de winst op, niet halen kost de inzet. */
+    static class Uitdaging {
+        final String naam, uitleg;
+        final int dagen, minMinuten, doel, winst, inzet;
+        final boolean streng, telMinuten;
+
+        Uitdaging(String naam, String uitleg, int dagen, int minMinuten, boolean streng, boolean telMinuten, int doel, int winst, int inzet) {
+            this.naam = naam;
+            this.uitleg = uitleg;
+            this.dagen = dagen;
+            this.minMinuten = minMinuten;
+            this.streng = streng;
+            this.telMinuten = telMinuten;
+            this.doel = doel;
+            this.winst = winst;
+            this.inzet = inzet;
+        }
+    }
+
+    static final Uitdaging[] UITDAGINGEN = {
+            new Uitdaging("Lunchrush", "5 time-outs van minstens 30 minuten in 3 dagen", 3, 30, false, false, 5, 40, 20),
+            new Uitdaging("Low & slow", "3 time-outs van minstens 2 uur in 7 dagen", 7, 120, false, false, 3, 80, 40),
+            new Uitdaging("IJzeren discipline", "5 strenge time-outs van minstens 30 minuten in 7 dagen", 7, 30, true, false, 5, 100, 50),
+            new Uitdaging("Marathon", "Samen 15 uur time-out in 7 dagen", 7, 15, false, true, 900, 150, 75)};
+
+    /** Nummer van de lopende uitdaging of -1, de stand en tot wanneer. */
+    int uitdaging = -1, voortgang;
+    long uitdagingTot;
+    /** Time-outs van minstens een kwartier achter elkaar gehaald; verhoogt de opbrengst. */
+    int hitte;
+
+    static int factor(int hitte) { return hitte >= 10 ? 3 : hitte >= 3 ? 2 : 1; }
+
+    static int kolen(int minuten, boolean streng) { return Math.min(MAX_MINUTEN, minuten) / 5 * (streng ? 2 : 1); }
+
+    void neemAan(int nr, long nu) {
+        uitdaging = nr;
+        voortgang = 0;
+        uitdagingTot = nu + UITDAGINGEN[nr].dagen * 86_400_000L;
+    }
+
+    private void verlies(int kolen) {
+        saldo = Math.max(Math.min(saldo, DIEPSTE), saldo - kolen);
+        verdiend = Math.max(0, verdiend - kolen);
+    }
+
+    private void verlies(int kolen, List<String> berichten, String wat) {
+        int rang = rang();
+        verlies(kolen);
+        berichten.add(wat + " −" + kolen + " kolen");
+        if (rang() < rang) berichten.add("Gezakt naar " + RANG[rang()] + ".");
+    }
+
+    private void verbrand(Kook k) {
+        aangebrand++;
+        hitte = 0;
+        verlies(k.boete());
     }
 
     static class Beloning {
@@ -74,7 +144,7 @@ class Grill {
     }
 
     void start(String sleutel, String naam, long nu, long eind, boolean streng) {
-        stop(sleutel);
+        opVuur.removeIf(x -> x.sleutel.equals(sleutel));
         Kook k = new Kook();
         k.sleutel = sleutel;
         k.naam = naam;
@@ -84,19 +154,26 @@ class Grill {
         opVuur.add(k);
     }
 
-    /** Te vroeg gestopt: aangebrand. */
-    void stop(String sleutel) {
-        if (opVuur.removeIf(k -> k.sleutel.equals(sleutel) && !k.mislukt)) aangebrand++;
-        opVuur.removeIf(k -> k.sleutel.equals(sleutel));
+    /** Te vroeg gestopt: aangebrand, met boete. */
+    void stop(String sleutel, long nu) {
+        for (Kook k : opVuur)
+            if (k.sleutel.equals(sleutel) && !k.mislukt && k.eind > nu && !k.gratisStoppen(nu)) verbrand(k);
+        // Een al afgelopen time-out blijft staan; die wordt nog beloond.
+        opVuur.removeIf(k -> k.sleutel.equals(sleutel) && k.eind > nu);
     }
 
-    /** Extra tijd tijdens een time-out: het gerecht telt niet meer. */
-    void mislukt(String sleutel) {
+    /** Extra tijd tijdens een time-out: het gerecht brandt aan. */
+    boolean mislukt(String sleutel) {
+        boolean ja = false;
         for (Kook k : opVuur) if (k.sleutel.equals(sleutel) && !k.mislukt) {
             k.mislukt = true;
-            aangebrand++;
+            verbrand(k);
+            ja = true;
         }
+        return ja;
     }
+
+    void boeteExtra() { verlies(BOETE_EXTRA); }
 
     void extraGenomen(LocalDate dag) {
         extraDagen.add(dag.toString());
@@ -136,7 +213,9 @@ class Grill {
             if (k.mislukt) continue;
             int telt = (int) Math.max(0, (k.eind - Math.max(k.start, betaaldTot) + 30_000) / 60_000);
             betaaldTot = Math.max(betaaldTot, k.eind);
-            int kolen = Math.min(MAX_MINUTEN, telt) / 5 * (k.streng ? 2 : 1);
+            int kolen = kolen(telt, k.streng) * factor(hitte);
+            if (telt >= 15) hitte++;
+            telMee(telt, k);
             if (kolen == 0) continue;
             Gerecht g = k.gerecht();
             if (g != null && telt * 2 < k.minuten()) g = gerecht(telt);
@@ -146,7 +225,23 @@ class Grill {
             }
             verdien(kolen, uit, g == null ? "Time-out gehaald!" : g.teken + " " + g.naam + " klaar!");
         }
+        if (uitdaging >= 0) {
+            Uitdaging u = UITDAGINGEN[uitdaging];
+            if (voortgang >= u.doel) {
+                uitdaging = -1;
+                verdien(u.winst, uit, "Uitdaging " + u.naam + " gehaald!");
+            } else if (nu >= uitdagingTot) {
+                uitdaging = -1;
+                verlies(u.inzet, uit, "Uitdaging " + u.naam + " niet gehaald.");
+            }
+        }
         return uit;
+    }
+
+    private void telMee(int minuten, Kook k) {
+        if (uitdaging < 0 || k.eind > uitdagingTot) return;
+        Uitdaging u = UITDAGINGEN[uitdaging];
+        if (minuten >= u.minMinuten && (k.streng || !u.streng)) voortgang += u.telMinuten ? minuten : 1;
     }
 
     boolean moetBeoordelen(LocalDate vandaag) {
@@ -167,7 +262,10 @@ class Grill {
                     doelReeks++;
                     verdien(DAGDOEL, uit, "Binnen je limieten gebleven!");
                     if (doelReeks % 7 == 0) verdien(WEEKBONUS, uit, doelReeks + " dagen op rij!");
-                } else doelReeks = 0;
+                } else {
+                    doelReeks = 0;
+                    verlies(BOETE_DAG, uit, "Niet binnen je limieten gebleven.");
+                }
             }
             long som = 0;
             int n = 0;
@@ -200,7 +298,8 @@ class Grill {
                 .put("eind", k.eind).put("streng", k.streng).put("mislukt", k.mislukt));
         for (Beloning b : beloningen) bel.put(new JSONObject().put("naam", b.naam).put("prijs", b.prijs));
         return new JSONObject().put("verdiend", verdiend).put("saldo", saldo).put("aangebrand", aangebrand)
-                .put("doelReeks", doelReeks).put("klaar", new JSONObject(klaar)).put("goud", new JSONObject(goud))
+                .put("doelReeks", doelReeks).put("hitte", hitte)
+                .put("uitdaging", uitdaging).put("voortgang", voortgang).put("uitdagingTot", uitdagingTot).put("klaar", new JSONObject(klaar)).put("goud", new JSONObject(goud))
                 .put("opVuur", vuur).put("beloningen", bel).put("extraDagen", new JSONArray(extraDagen))
                 .put("betaaldTot", betaaldTot).put("beoordeeldTot", beoordeeldTot);
     }
@@ -210,6 +309,12 @@ class Grill {
         saldo = o.getInt("saldo");
         aangebrand = o.getInt("aangebrand");
         doelReeks = o.getInt("doelReeks");
+        // Vanaf 2.4
+        hitte = o.optInt("hitte");
+        uitdaging = o.optInt("uitdaging", -1);
+        if (uitdaging >= UITDAGINGEN.length) uitdaging = -1;
+        voortgang = o.optInt("voortgang");
+        uitdagingTot = o.optLong("uitdagingTot");
         betaaldTot = o.getLong("betaaldTot");
         beoordeeldTot = o.getString("beoordeeldTot");
         aantallen(o.getJSONObject("klaar"), klaar);

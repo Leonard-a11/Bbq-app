@@ -10,7 +10,7 @@ Android-app (Android 9 en hoger) om schermtijd per app te beperken. Staat los va
   Streng = niet eerder te stoppen en geen extra tijd.
 - **Inzicht**: week per dag, meest gebruikte apps, hoe vaak geopend en ontgrendeld, reeks dagen zonder extra tijd.
 - **De Grill**: een time-out is een gerecht op de barbecue. Gehaald = kolen (1 per 5 min, streng dubbel), te vroeg
-  gestopt of extra tijd genomen = aangebrand. Dagdoelen geven ook kolen; sparen voor zelfbedachte beloningen.
+  gestopt of extra tijd genomen = aangebrand en dubbel verlies. Hittereeks (×2, ×3) en uitdagingen met inzet. Dagdoelen geven ook kolen; sparen voor zelfbedachte beloningen.
 - **Pincode** (optioneel) voor alles wat een beperking losser maakt. **Sneltegel** om een categorie uit te zetten.
 - **Tijd over** per app: in de app, in de vaste melding en in een widget voor het startscherm.
 - Seintje bij 5 minuten over. Is de tijd op, dan sluit de app met uitleg. Extra tijd: standaard 3× per dag

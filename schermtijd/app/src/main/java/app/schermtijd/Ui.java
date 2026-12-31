@@ -257,14 +257,14 @@ class Ui {
 
     /** Vraagt om bevestiging als er door het stoppen een gerecht aanbrandt. */
     static void stopTimeout(Context c, Grill.Kook k, Runnable stop) {
-        if (k == null || k.eind <= Tijd.nu()) {
+        if (k == null || k.eind <= Tijd.nu() || k.gratisStoppen(Tijd.nu())) {
             stop.run();
             return;
         }
         Grill.Gerecht g = k.gerecht();
         dialoog(c).setTitle(g == null ? "Time-out stoppen?" : g.teken + " " + g.naam + " brandt aan")
-                .setMessage("Nog " + Tijd.over(k.eind - Tijd.nu()) + " volhouden en je verdient de kolen. Stop je nu, dan krijg je niets.")
-                .setPositiveButton("Volhouden", null).setNegativeButton("Toch stoppen", (d, w) -> stop.run()).show();
+                .setMessage("Nog " + Tijd.over(k.eind - Tijd.nu()) + " volhouden. Stop je nu, dan verlies je " + k.boete() + " kolen en je hittereeks.")
+                .setPositiveButton("Volhouden", null).setNegativeButton("Stop (−" + k.boete() + ")", (d, w) -> stop.run()).show();
     }
 
     interface Timeout { void start(long tot, boolean streng); }

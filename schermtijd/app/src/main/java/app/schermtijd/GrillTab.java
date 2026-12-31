@@ -18,7 +18,7 @@ class GrillTab {
     private final LinearLayout kolom;
     private final Runnable timeout;
     private String stand = "";
-    private TextView rest;
+    private TextView rest, eind;
     private Ui.Balk gaar;
 
     GrillTab(Activity a, LinearLayout kolom, Runnable timeout) {
@@ -38,12 +38,14 @@ class GrillTab {
         int minder = gemiddeld < 0 ? -1 : vandaagMs < gemiddeld ? 1 : 0;
         StringBuilder s = new StringBuilder().append(k == null ? "" : k.sleutel + k.eind).append('|').append(g.saldo).append('|')
                 .append(g.verdiend).append('|').append(g.aangebrand).append('|').append(g.klaar).append(limiet).append(minder)
-                .append(g.opVuur.size()).append('|').append(g.doelReeks);
+                .append(g.opVuur.size()).append('|').append(g.doelReeks).append('|').append(g.hitte)
+                .append('|').append(g.uitdaging).append('/').append(g.voortgang);
         for (Grill.Beloning b : g.beloningen) s.append('|').append(b.naam).append(b.prijs);
         if (!s.toString().equals(stand)) {
             stand = s.toString();
             bouw(r, g, k, limiet, minder);
         }
+        if (g.uitdaging >= 0) eind.setText(eindTekst(g, nu));
         if (k != null) {
             rest.setText("Nog " + Tijd.over(k.eind - nu) + " · " + k.naam);
             gaar.zet((nu - k.start) / (float) (k.eind - k.start), R.color.vuur);
@@ -70,7 +72,7 @@ class GrillTab {
                 + (k.streng ? " ⭐" : ""), 20, R.color.tekst, true);
         kop.setGravity(Gravity.CENTER);
         l.addView(kop, Ui.breed(a, 8));
-        rest = Ui.tekst(a, k == null ? "Start een time-out en leg er iets op. Stop je te vroeg, dan brandt het aan." : "", 14, R.color.zacht, false);
+        rest = Ui.tekst(a, k == null ? "Start een time-out en leg er iets op. Stop je te vroeg, dan brandt het aan en verlies je kolen." : "", 14, R.color.zacht, false);
         rest.setGravity(Gravity.CENTER);
         l.addView(rest, Ui.breed(a, 2));
         if (k != null) {
@@ -78,6 +80,9 @@ class GrillTab {
             LinearLayout.LayoutParams p = Ui.breed(a, 12);
             p.height = Ui.dp(a, 8);
             l.addView(gaar, p);
+            TextView inzet = Ui.tekst(a, "Volhouden: +" + k.waarde() * Grill.factor(g.hitte) + "   ·   Stoppen: −" + k.boete(), 15, R.color.tekst, true);
+            inzet.setGravity(Gravity.CENTER);
+            l.addView(inzet, Ui.breed(a, 12));
         } else l.addView(Ui.knop(a, "Time-out starten", true, x -> timeout.run()), Ui.breed(a, 14));
 
         int rang = g.rang();
@@ -93,7 +98,7 @@ class GrillTab {
         LinearLayout rechts = new LinearLayout(a);
         rechts.setOrientation(LinearLayout.VERTICAL);
         rechts.setGravity(Gravity.END);
-        rechts.addView(Ui.tekst(a, String.valueOf(g.saldo), 26, R.color.vuur, true));
+        rechts.addView(Ui.tekst(a, String.valueOf(g.saldo).replace("-", "−"), 26, g.saldo < 0 ? R.color.rood : R.color.vuur, true));
         rechts.addView(Ui.tekst(a, g.saldo == 1 ? "kool" : "kolen", 14, R.color.zacht, false));
         rij.addView(rechts);
         l.addView(rij);
@@ -106,11 +111,19 @@ class GrillTab {
             l.addView(b, p);
         }
 
+        int factor = Grill.factor(g.hitte);
+        l.addView(Ui.tekst(a, "🔥 Hittereeks: " + g.hitte + (factor > 1 ? " · alle time-outs ×" + factor : ""), 16, R.color.tekst, true), Ui.breed(a, 14));
+        l.addView(Ui.tekst(a, factor == 3 ? "Maximale hitte. Eén keer aanbranden en je bent hem kwijt."
+                : "Nog " + ((factor == 1 ? 3 : 10) - g.hitte) + " time-outs van 15 min of meer op rij tot ×" + (factor + 1)
+                + ". Aanbranden zet hem op 0.", 13, R.color.zacht, false), Ui.breed(a, 2));
+
+        uitdaging(r, g);
+
         l = kaart("Doelen van vandaag");
         doel(l, "Binnen je limieten blijven", limiet == -1 ? "Stel eerst een limiet in" : limiet == 1 ? "Op schema"
                 + (g.doelReeks > 0 ? " · " + g.doelReeks + " op rij" : "") : "Vandaag niet gelukt", limiet);
         doel(l, "Minder schermtijd dan gemiddeld", minder == -1 ? "Nog te weinig dagen gemeten" : minder == 1 ? "Op schema" : "Boven je gemiddelde", minder);
-        l.addView(Ui.tekst(a, "Morgen krijg je de kolen. Elke 7 dagen op rij binnen je limieten: +" + Grill.WEEKBONUS + ".",
+        l.addView(Ui.tekst(a, "Morgen volgt de afrekening. Over je limiet of extra tijd genomen: −" + Grill.BOETE_DAG + ". Elke 7 dagen op rij binnen je limieten: +" + Grill.WEEKBONUS + ".",
                 13, R.color.zacht, false), Ui.breed(a, 10));
 
         l = kaart("Jouw gerechten");
@@ -130,7 +143,8 @@ class GrillTab {
             for (int j = 0; j < vak.getChildCount(); j++) ((TextView) vak.getChildAt(j)).setGravity(Gravity.CENTER);
             drie.addView(vak, Ui.rest());
         }
-        l.addView(Ui.tekst(a, "Elke 5 minuten time-out is 1 kool. Streng telt dubbel en geeft een ster."
+        l.addView(Ui.tekst(a, "Elke 5 minuten time-out is 1 kool. Streng telt dubbel en geeft een ster. Stoppen kost het dubbele (hittereeks niet meegerekend), extra tijd bij een limiet kost "
+                + Grill.BOETE_EXTRA + "."
                 + (g.aangebrand > 0 ? " Aangebrand: " + g.aangebrand + "×." : ""), 13, R.color.zacht, false), Ui.breed(a, 14));
 
         l = kaart("Sparen voor een beloning");
@@ -138,6 +152,52 @@ class GrillTab {
                 14, R.color.zacht, false), Ui.breed(a, 4));
         for (Grill.Beloning b : g.beloningen) beloning(l, r, g, b);
         l.addView(Ui.knop(a, "Beloning toevoegen", false, x -> Slot.vraag(a, this::nieuw)), Ui.breed(a, 14));
+    }
+
+    private static String eindTekst(Grill g, long nu) {
+        long ms = Math.max(0, g.uitdagingTot - nu);
+        return ms >= 86_400_000 ? "Nog " + ms / 86_400_000 + " d " + ms / 3_600_000 % 24 + " u" : "Nog " + Tijd.over(ms);
+    }
+
+    private void uitdaging(Regels r, Grill g) {
+        if (g.uitdaging >= 0) {
+            Grill.Uitdaging u = Grill.UITDAGINGEN[g.uitdaging];
+            LinearLayout l = kaart("Uitdaging: " + u.naam);
+            l.addView(Ui.tekst(a, u.uitleg, 14, R.color.zacht, false), Ui.breed(a, 2));
+            Ui.Balk b = new Ui.Balk(a);
+            b.zet(g.voortgang / (float) u.doel, R.color.vuur);
+            LinearLayout.LayoutParams p = Ui.breed(a, 12);
+            p.height = Ui.dp(a, 8);
+            l.addView(b, p);
+            LinearLayout rij = Ui.rij(a);
+            rij.addView(Ui.tekst(a, u.telMinuten ? Tijd.duur(g.voortgang * 60_000L) + " van " + Tijd.duur(u.doel * 60_000L)
+                    : g.voortgang + " van " + u.doel, 15, R.color.tekst, true), Ui.rest());
+            eind = Ui.tekst(a, eindTekst(g, Tijd.nu()), 14, R.color.zacht, false);
+            rij.addView(eind);
+            l.addView(rij, Ui.breed(a, 8));
+            l.addView(Ui.tekst(a, "Halen: +" + u.winst + "   ·   Niet halen: −" + u.inzet, 14, R.color.vuur, true), Ui.breed(a, 6));
+            return;
+        }
+        LinearLayout l = kaart("Durf je een uitdaging aan?");
+        for (int i = 0; i < Grill.UITDAGINGEN.length; i++) {
+            Grill.Uitdaging u = Grill.UITDAGINGEN[i];
+            int nr = i;
+            LinearLayout rij = Ui.rij(a), t = new LinearLayout(a);
+            t.setOrientation(LinearLayout.VERTICAL);
+            t.setPadding(0, 0, Ui.dp(a, 12), 0);
+            t.addView(Ui.tekst(a, u.naam, 16, R.color.tekst, true));
+            t.addView(Ui.tekst(a, u.uitleg, 14, R.color.zacht, false));
+            t.addView(Ui.tekst(a, "+" + u.winst + " of −" + u.inzet, 14, R.color.vuur, true));
+            rij.addView(t, Ui.rest());
+            TextView k = Ui.knop(a, "Doe ik", false, x -> Ui.dialoog(a).setTitle(u.naam)
+                    .setMessage(u.uitleg + ". Haal je het, dan krijg je " + u.winst + " kolen. Zo niet, dan ben je er " + u.inzet
+                            + " kwijt. Terugkrabbelen kan niet.")
+                    .setPositiveButton("Ik doe het", (d, w) -> { g.neemAan(nr, Tijd.nu()); r.bewaar(); toonOpnieuw(); })
+                    .setNegativeButton("Toch niet", null).show());
+            k.setContentDescription("Uitdaging " + u.naam + " aannemen");
+            rij.addView(k);
+            l.addView(rij, Ui.breed(a, 14));
+        }
     }
 
     private void doel(LinearLayout l, String naam, String stand, int gehaald) {
@@ -157,7 +217,7 @@ class GrillTab {
         LinearLayout t = new LinearLayout(a);
         t.setOrientation(LinearLayout.VERTICAL);
         t.addView(Ui.tekst(a, b.naam, 16, R.color.tekst, true));
-        t.addView(Ui.tekst(a, kan ? b.prijs + " kolen, je hebt genoeg!" : g.saldo + " van " + b.prijs + " kolen", 14, R.color.zacht, false));
+        t.addView(Ui.tekst(a, kan ? b.prijs + " kolen, je hebt genoeg!" : Math.max(0, g.saldo) + " van " + b.prijs + " kolen", 14, R.color.zacht, false));
         t.setOnClickListener(x -> Slot.vraag(a, () -> Ui.dialoog(a).setMessage("Beloning " + b.naam + " weghalen? Je houdt je kolen.")
                 .setPositiveButton("Weghalen", (d, w) -> { g.beloningen.remove(b); r.bewaar(); toonOpnieuw(); })
                 .setNegativeButton("Annuleren", null).show()));

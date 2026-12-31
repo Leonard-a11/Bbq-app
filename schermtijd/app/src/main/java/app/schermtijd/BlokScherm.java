@@ -99,7 +99,7 @@ class BlokScherm {
 
         l.addView(Ui.knop(t, "Oké", true, x -> weg()), Ui.breed(t, 40));
         int nog = Regels.van(c).extraOver(id, Tijd.vandaag());
-        if (nog > 0 && !s.streng) l.addView(Ui.knop(t, "Nog " + Regels.van(c).extraMin + (ger != null ? " minuten (dan brandt het aan)" : " minuten (kan vandaag nog " + nog + "×)"), false, x -> Slot.vraag(t, true, () -> {
+        if (nog > 0 && !s.streng) l.addView(Ui.knop(t, "Nog " + Regels.van(c).extraMin + " minuten (−" + Regels.van(c).prijsExtra(id, Tijd.nu()) + " kolen, kan nog " + nog + "×)", false, x -> Slot.vraag(t, true, () -> {
             Regels.van(c).geefExtra(id, Tijd.nu(), Tijd.vandaag());
             weg();
             Intent terug = c.getPackageManager().getLaunchIntentForPackage(id);

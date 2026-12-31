@@ -17,8 +17,8 @@ public class SnelTegel extends TileService {
         Regels r = Regels.van(this);
         Groep g = r.snelGroep();
         boolean uit = g != null && g.uit(Tijd.nu());
-        // Weer aanzetten kan alleen hier als er geen pincode of strenge time-out tussen zit.
-        if (g == null || !Toegang.gebruik(this) || uit && (g.streng || !Slot.open(this))) {
+        // Weer aanzetten kan alleen hier zonder pincode, en niet als er een time-out loopt: stoppen kost kolen.
+        if (g == null || !Toegang.gebruik(this) || uit && (g.streng || r.grill.lopend(g.id) != null || !Slot.open(this))) {
             openApp();
             return;
         }
