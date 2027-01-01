@@ -405,6 +405,7 @@ class Regels {
         }
         extraKeer.merge(app, 1, Integer::sum);
         vrijTot.put(app, nu + extraMin * 60_000L);
+        plan.netGeopend(app, nu);
         if (!zacht(app)) grill.extraGenomen(dag);
         boolean verbrand = heeftPauze(app, nu) && grill.mislukt(app);
         for (Groep g : groepenUit(nu)) if (g.apps.contains(app)) verbrand |= grill.mislukt(g.id);

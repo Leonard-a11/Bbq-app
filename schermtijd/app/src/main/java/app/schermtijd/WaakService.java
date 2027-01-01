@@ -172,7 +172,11 @@ public class WaakService extends Service {
         }
 
         // Naar het startscherm of een inkomend gesprek: de vraag is niet meer nodig.
-        if (vraagScherm.zichtbaar() && !open.contains(vraagScherm.app())) vraagScherm.weg();
+        if (vraagScherm.zichtbaar() && !open.contains(vraagScherm.app())) {
+            regels.plan.vergeet(vraagScherm.app());
+            vraagScherm.weg();
+        }
+        regels.plan.inBeeld(open);
 
         String nuOpen = null;
         for (String app : open) {

@@ -9,6 +9,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -25,8 +26,8 @@ class Plan {
     static final String[] REDEN = {"Verveling", "Gewoonte", "Moe", "Iets nodig"};
     static final int NODIG = 3;
     private static final String[] DAGDEEL = {"'s nachts", "'s ochtends", "'s middags", "'s avonds"};
-    /** Korter geleden gebruikt: nog dezelfde keer. */
-    private static final long ZELFDE_KEER = 10 * 60_000;
+    /** Zo kort weg (even een code kopiëren) telt als dezelfde keer; daarna komt de vraag opnieuw. */
+    private static final long ZELFDE_KEER = 15_000;
 
     static class Week {
         int limiet = -1, gemiddeld, goed, dagen, afgezien;
@@ -49,6 +50,8 @@ class Plan {
     /** Deze week, per "reden|dagdeel". */
     final Map<String, Integer> redenen = new HashMap<>();
     private final Map<String, Long> gezien = new HashMap<>();
+    /** "Laat maar" gekozen: zodra de app echt weg is, komt de vraag bij terugkeer meteen weer. */
+    private final Set<String> afgewezen = new HashSet<>();
 
     void start(Set<String> apps, int doel, String als, String dan, LocalDate vandaag) {
         groep.apps = new TreeSet<>(apps);
@@ -64,6 +67,7 @@ class Plan {
         weken.clear();
         redenen.clear();
         gezien.clear();
+        afgewezen.clear();
         zetLimiet();
     }
 
@@ -168,6 +172,22 @@ class Plan {
         if (afbouwen() && vandaag.equals(gevraagdOp)) return false;
         gevraagdOp = vandaag;
         return true;
+    }
+
+    void laatMaar(String app) {
+        afgezien++;
+        afgewezen.add(app);
+    }
+
+    /** Extra tijd genomen: dan niet ook nog eens vragen waarom. */
+    void netGeopend(String app, long nu) { if (gezien.containsKey(app)) gezien.put(app, nu); }
+
+    /** Bij elke controle, voor de vragen. */
+    void inBeeld(Set<String> open) {
+        for (String a : new ArrayList<>(afgewezen)) if (!open.contains(a)) {
+            afgewezen.remove(a);
+            vergeet(a);
+        }
     }
 
     /** Niet beantwoord: de volgende keer opnieuw vragen. */

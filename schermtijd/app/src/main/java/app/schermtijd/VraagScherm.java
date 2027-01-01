@@ -108,7 +108,7 @@ class VraagScherm {
 
     private void laatMaar() {
         Regels r = Regels.van(c);
-        r.plan.afgezien++;
+        r.plan.laatMaar(app);
         r.bewaar();
         c.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         weg();

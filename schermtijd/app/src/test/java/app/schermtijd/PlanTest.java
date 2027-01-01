@@ -86,8 +86,9 @@ public class PlanTest {
         long nu = DAG.atTime(20, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
         assertFalse(p.vraag("b", nu));
         assertTrue(p.vraag("a", nu));
-        for (int i = 1; i < 30; i++) assertFalse(p.vraag("a", nu + i * MIN));
-        assertTrue(p.vraag("a", nu + 45 * MIN));
+        for (int i = 2; i < 120; i += 2) assertFalse(p.vraag("a", nu + i * 1000));
+        assertFalse("heel even weg", p.vraag("a", nu + 130_000));
+        assertTrue("opnieuw geopend", p.vraag("a", nu + 150_000));
         p.stap = Plan.AFBOUW;
         assertFalse("afbouwen: een keer per dag", p.vraag("a", nu + 90 * MIN));
         assertTrue(p.vraag("a", nu + 1440 * MIN));

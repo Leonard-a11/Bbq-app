@@ -316,9 +316,19 @@ public class BewakingTest {
         zoek(bovenste(), "Verveling").performClick();
         assertEquals("meetweek: meteen door", 0, aantalSchermen());
         wacht(120);
-        assertEquals("niet nog eens", 0, aantalSchermen());
+        assertEquals("niet tijdens het gebruik", 0, aantalSchermen());
+        for (int i = 0; i < 3; i++) {
+            naar(INSTA, THUIS);
+            wacht(20);
+            naar(THUIS, INSTA);
+            wacht(2);
+            assertEquals("elke keer opnieuw", 1, aantalSchermen());
+            zoek(bovenste(), "Iets nodig").performClick();
+            wacht(5);
+            assertEquals(0, aantalSchermen());
+        }
         naar(INSTA, THUIS);
-        wacht(11 * 60);
+        wacht(20);
 
         regels.plan.begin = 60;
         regels.plan.stap = 2;
@@ -338,8 +348,17 @@ public class BewakingTest {
         assertTrue(shadowOf(c).getNextStartedActivity().hasCategory(Intent.CATEGORY_HOME));
         assertEquals(1, regels.plan.afgezien);
         assertEquals(1, regels.plan.aantal(0));
+        // het startscherm komt pas even later; de vraag mag niet meteen terugspringen
+        wacht(2);
+        assertEquals(0, aantalSchermen());
         naar(INSTA, THUIS);
-        wacht(11 * 60);
+        naar(THUIS, INSTA);
+        wacht(2);
+        assertEquals("meteen terug na Doe ik", 1, aantalSchermen());
+        // wegvegen naar het startscherm is geen sluiproute
+        naar(INSTA, THUIS);
+        wacht(2);
+        assertEquals(0, aantalSchermen());
         // startscherm of gesprek: de vraag gaat vanzelf weg
         naar(THUIS, INSTA);
         wacht(2);
