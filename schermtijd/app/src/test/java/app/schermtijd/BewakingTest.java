@@ -55,7 +55,8 @@ public class BewakingTest {
 
     @Before public void klaarzetten() throws Exception {
         c = RuntimeEnvironment.getApplication();
-        for (Object[] v : new Object[][]{{Regels.class, "een"}, {Meter.class, "teller"}, {WaakService.class, "actief"}}) {
+        for (Object[] v : new Object[][]{{Regels.class, "een"}, {Meter.class, "teller"}, {WaakService.class, "actief"},
+                {Web.class, "dagen"}, {Web.class, "browser"}, {Web.class, "id"}}) {
             java.lang.reflect.Field f = ((Class<?>) v[0]).getDeclaredField((String) v[1]);
             f.setAccessible(true);
             f.set(null, null);
@@ -300,6 +301,91 @@ public class BewakingTest {
         assertEquals(1, regels.grill.aangebrand);
         assertEquals(-24, regels.grill.saldo);
         assertTrue(regels.grill.verwerk(nu + 120 * MIN).isEmpty());
+    }
+
+    /** Zoals WebWacht het doorgeeft. */
+    void surf(String adres) {
+        if (Web.gezien(c, "nl.surf", Web.host(adres))) WaakService.kijkNu();
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    @Test public void siteVanAppGaatMeeDicht() {
+        app("nl.surf", "Browser", Intent.CATEGORY_LAUNCHER, 0xFF1A6CF0);
+        app("com.instagram.android", "Instagram", Intent.CATEGORY_LAUNCHER, 0xFFC13584);
+        regels.zetLimiet("com.instagram.android", 1, 1);
+        open("nl.surf", nu);
+        service();
+        surf("nu.nl");
+        wacht(70);
+        assertEquals("zonder regel vrij", 0, aantalSchermen());
+        surf("www.instagram.com/reels");
+        wacht(50);
+        assertEquals(0, aantalSchermen());
+        long web = Meter.vandaag().get("com.instagram.android");
+        assertTrue("telt mee: " + web, web >= 49_000 && web <= 51_000);
+        assertEquals("niet dubbel", 120_000, web + Meter.vandaag().get("nl.surf"), 1500);
+        wacht(12);
+        assertEquals(1, aantalSchermen());
+        Intent i = shadowOf(c).getNextStartedActivity();
+        assertEquals("https://www.google.com", i.getDataString());
+        assertEquals("nl.surf", i.getPackage());
+        // de browser verspringt; het scherm blijft tot je op Oké tikt
+        surf("google.com");
+        wacht(5);
+        assertEquals(1, aantalSchermen());
+        zoek(bovenste(), "Oké").performClick();
+        wacht(5);
+        assertEquals("browser weer bruikbaar", 0, aantalSchermen());
+        surf("instagram.com");
+        assertEquals("meteen weer dicht", 1, aantalSchermen());
+        // extra tijd brengt je terug naar de site
+        while (shadowOf(c).getNextStartedActivity() != null) { }
+        zoek(bovenste(), "Nog 5 minuten").performClick();
+        assertEquals("https://instagram.com", shadowOf(c).getNextStartedActivity().getDataString());
+        wacht(5);
+        assertEquals(0, aantalSchermen());
+    }
+
+    @Test public void eigenSiteInCategorieEnBewaard() throws Exception {
+        app("nl.surf", "Browser", Intent.CATEGORY_LAUNCHER, 0xFF1A6CF0);
+        HoofdActivity h = scherm(HoofdActivity.class, new Intent(), "leeg");
+        h.voegSiteToe("geen adres");
+        assertTrue(regels.sites.isEmpty());
+        h.voegSiteToe("https://www.nos.nl/sport");
+        assertTrue(regels.sites.contains("nos.nl"));
+        Groep g = new Groep();
+        g.naam = "Nieuws";
+        g.apps.add("web:nos.nl");
+        regels.groepen.add(g);
+        open("nl.surf", nu);
+        service();
+        surf("nos.nl");
+        wacht(90);
+        regels.zetGroep(g, Tijd.nu() + 30 * MIN);
+        wacht(1);
+        teken(bovenste(), "site-dicht");
+        assertNotNull(zoek(bovenste(), "nos.nl is dicht"));
+        assertEquals("nos.nl", Apps.lees(c).stream().filter(a -> Web.is(a.id)).findFirst().get().naam);
+        Regels k = new Regels();
+        k.lees(new org.json.JSONObject(regels.schrijf().toString()));
+        assertEquals(regels.sites, k.sites);
+        // tijd per site overleeft een herstart
+        c.sendBroadcast(new Intent(Intent.ACTION_SCREEN_OFF));
+        shadowOf(Looper.getMainLooper()).idle();
+        java.lang.reflect.Field d = Web.class.getDeclaredField("dagen");
+        d.setAccessible(true);
+        d.set(null, null);
+        Meter.bijwerken(c);
+        assertTrue(Meter.vandaag().get("web:nos.nl") >= 89_000);
+        assertTrue(Meter.week(c).dagen.get(6).get("web:nos.nl") >= 89_000);
+        // weghalen kan pas na de time-out
+        AppActivity a = scherm(AppActivity.class, AppActivity.voor(c, "web:nos.nl"), "site");
+        zoek(a.getWindow().getDecorView(), "Website weghalen").performClick();
+        assertFalse(regels.sites.isEmpty());
+        Tijd.verschuiving += 31 * MIN;
+        zoek(a.getWindow().getDecorView(), "Website weghalen").performClick();
+        assertTrue(regels.sites.isEmpty());
+        assertTrue(g.apps.isEmpty());
     }
 
     void naar(String van, String app) {

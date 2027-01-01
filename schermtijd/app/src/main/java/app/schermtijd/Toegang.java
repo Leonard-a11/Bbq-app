@@ -3,6 +3,7 @@ package app.schermtijd;
 import android.annotation.SuppressLint;
 import android.app.AppOpsManager;
 import android.app.NotificationManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -18,6 +19,18 @@ class Toegang {
     }
 
     static boolean overlay(Context c) { return Settings.canDrawOverlays(c); }
+
+    /** Mag de adresbalk van browsers gelezen worden? */
+    static boolean web(Context c) {
+        String aan = Settings.Secure.getString(c.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        if (aan != null) for (String s : aan.split(":"))
+            if (new ComponentName(c, WebWacht.class).equals(ComponentName.unflattenFromString(s))) return true;
+        return false;
+    }
+
+    static void vraagWeb(Context c) {
+        c.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+    }
 
     static boolean meldingen(Context c) {
         return c.getSystemService(NotificationManager.class).areNotificationsEnabled();

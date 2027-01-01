@@ -1,4 +1,5 @@
 <resources>
     <string name="app_naam">Schermtijd</string>
     <string name="widget_naam">Tijd over</string>
+    <string name="web_uitleg">Nodig om websites te blokkeren en te zien hoe lang je erop zit. Schermtijd leest alleen het adres in de adresbalk van je browser. Er wordt niets verstuurd: de app heeft geen internettoegang.</string>
 </resources>

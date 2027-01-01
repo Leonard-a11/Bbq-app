@@ -18,6 +18,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArraySet;
 
 /** Alle ingestelde limieten en bloktijden, plus de extra tijd van vandaag. */
 class Regels {
@@ -30,6 +31,8 @@ class Regels {
 
     /** Minuten per dag: [ma t/m vr, za en zo]; -1 = geen limiet. */
     final Map<String, int[]> limieten = new HashMap<>();
+    /** Zelf toegevoegde websites, zonder www. */
+    final Set<String> sites = new CopyOnWriteArraySet<>();
     final List<Blok> blokken = new ArrayList<>();
     final List<Groep> groepen = new ArrayList<>();
     /** "Alles tegelijk"; de apps worden bij het starten van een time-out vastgelegd. */
@@ -69,6 +72,16 @@ class Regels {
     void zetLimiet(String app, int doordeweeks, int weekend) {
         if (doordeweeks < 0 && weekend < 0) limieten.remove(app);
         else limieten.put(app, new int[]{doordeweeks, weekend});
+        bewaar();
+    }
+
+    void verwijderSite(String site) {
+        String id = Web.VOOR + site;
+        sites.remove(site);
+        limieten.remove(id);
+        for (Groep g : groepen) g.apps.remove(id);
+        alles.apps.remove(id);
+        for (Blok b : blokken) b.apps.remove(id);
         bewaar();
     }
 
@@ -327,6 +340,7 @@ class Regels {
             for (Map.Entry<String, Long> e : pauzeTot.entrySet()) pz.put(e.getKey(), e.getValue());
             o.put("pauzeStreng", new JSONArray(pauzeStreng)).put("extraMin", extraMin).put("extraKeerMax", extraKeerMax)
                     .put("waarschuwMin", waarschuwMin).put("pin", pin).put("snel", snel).put("reeksBegin", reeksBegin);
+            o.put("sites", new JSONArray(sites));
             o.put("grill", grill.schrijf());
             o.put("groepen", gr).put("alles", groep(alles)).put("pauzeTot", pz);
             return o.put("limieten", l).put("blokken", bl).put("vrijTot", v).put("extraKeer", k).put("extraDag", extraDag);
@@ -368,6 +382,8 @@ class Regels {
         reeksBegin = o.optString("reeksBegin");
         JSONArray ps = o.optJSONArray("pauzeStreng");
         for (int i = 0; ps != null && i < ps.length(); i++) pauzeStreng.add(ps.getString(i));
+        JSONArray si = o.optJSONArray("sites");
+        for (int i = 0; si != null && i < si.length(); i++) sites.add(si.getString(i));
         // Vanaf 2.3
         if (o.has("grill")) grill.lees(o.getJSONObject("grill"));
         // Vanaf 1.1; ontbreekt in instellingen van 1.0.

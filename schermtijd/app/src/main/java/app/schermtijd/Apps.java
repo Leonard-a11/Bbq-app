@@ -54,6 +54,13 @@ class Apps {
             a.icoon = r.activityInfo.applicationInfo.loadIcon(pm);
             l.add(a);
         }
+        for (String s : Regels.van(c).sites) {
+            App a = new App();
+            a.id = Web.VOOR + s;
+            a.naam = s;
+            a.icoon = c.getDrawable(R.drawable.site);
+            l.add(a);
+        }
         Collator co = Collator.getInstance(new Locale("nl"));
         l.sort((a, b) -> co.compare(a.naam, b.naam));
         return l;
@@ -79,11 +86,13 @@ class Apps {
     }
 
     static String naam(Context c, String id) {
+        if (Web.is(id)) return id.substring(Web.VOOR.length());
         String n = zoekNaam(c, id);
         return n.isEmpty() ? id : n;
     }
 
     static Drawable icoon(Context c, String id) {
+        if (Web.is(id)) return c.getDrawable(R.drawable.site);
         try {
             return c.getPackageManager().getApplicationIcon(id);
         } catch (PackageManager.NameNotFoundException e) {
@@ -92,6 +101,6 @@ class Apps {
     }
 
     static boolean geinstalleerd(Context c, String id) {
-        return !zoekNaam(c, id).isEmpty();
+        return Web.is(id) || !zoekNaam(c, id).isEmpty();
     }
 }

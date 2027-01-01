@@ -11,6 +11,7 @@ Android-app (Android 9 en hoger) om schermtijd per app te beperken. Staat los va
 - **Inzicht**: week per dag, meest gebruikte apps, hoe vaak geopend en ontgrendeld, reeks dagen zonder extra tijd.
 - **De Grill**: een time-out is een gerecht op de barbecue. Gehaald = kolen (1 per 5 min, streng dubbel), te vroeg
   gestopt of extra tijd genomen = aangebrand en dubbel verlies. Hittereeks (×2, ×3) en uitdagingen met inzet. Dagdoelen geven ook kolen; sparen voor zelfbedachte beloningen.
+- **Websites**: `WebWacht` (toegankelijkheid) leest alleen de adresbalk van browsers; `Web` koppelt een adres aan een app of eigen site.
 - **Hardcore**: de hele telefoon dicht (`HardScherm`), ook na ontgrendelen en herstarten. Bellen kan altijd; noodstop kost veel kolen.
 - **Pincode** (optioneel) voor alles wat een beperking losser maakt. **Sneltegel** om een categorie uit te zetten.
 - **Tijd over** per app: in de app, in de vaste melding en in een widget voor het startscherm.
