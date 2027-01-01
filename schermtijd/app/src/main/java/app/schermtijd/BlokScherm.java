@@ -54,6 +54,7 @@ class BlokScherm {
         Context t = new ContextThemeWrapper(c, R.style.Thema);
         ZoneId z = ZoneId.systemDefault();
         String naam = Apps.naam(c, id);
+        Plan plan = Regels.van(c).plan;
         LinearLayout l = new LinearLayout(t) {
             @Override
             public boolean dispatchKeyEvent(KeyEvent e) {
@@ -75,7 +76,7 @@ class BlokScherm {
 
         String kop = s.pauzeTot == Groep.TOT_AAN ? naam + " staat uit"
                 : s.dichtTot() > 0 ? naam + " is dicht tot " + Tijd.klok(s.dichtTot(), z)
-                : s.limiet == 0 ? naam + " is vandaag dicht" : "Je tijd voor " + (s.limietVan == null ? naam : s.limietVan) + " is op";
+                : s.limiet == 0 ? naam + " is vandaag dicht" : plan.groep.naam.equals(s.limietVan) ? "Je tijd voor vandaag is op" : "Je tijd voor " + (s.limietVan == null ? naam : s.limietVan) + " is op";
         String uitleg = s.pauzeTot == Groep.TOT_AAN ? "Je hebt " + s.pauzeVan + " uitgezet. Weer aanzetten kan in Schermtijd."
                 : s.pauzeTot > s.blokTot ? (s.pauzeVan == null ? "Time-out" : "Time-out voor " + s.pauzeVan)
                 : s.blok != null ? s.blok.naam + ", " + s.blok.tijden()
@@ -91,15 +92,16 @@ class BlokScherm {
         Grill.Kook kook = Regels.van(c).kookVan(id, Tijd.nu());
         Grill.Gerecht ger = kook == null ? null : kook.gerecht();
         View idee = Ui.tekst(t, ger != null ? ger.teken + " " + ger.naam + " op het vuur, nog " + Tijd.over(kook.eind - Tijd.nu())
-                : "Idee: " + IDEE[(int) (Tijd.nu() / 60_000 % IDEE.length)], 16, R.color.tekst, false);
+                : plan.actief && plan.groep.apps.contains(id) ? plan.afspraak() : "Idee: " + IDEE[(int) (Tijd.nu() / 60_000 % IDEE.length)], 16, R.color.tekst, false);
         idee.setBackground(Ui.vlak(t, R.color.kaart, 24));
         idee.setPadding(Ui.dp(t, 16), Ui.dp(t, 14), Ui.dp(t, 16), Ui.dp(t, 14));
         idee.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         l.addView(idee, Ui.breed(t, 28));
 
         l.addView(Ui.knop(t, "Oké", true, x -> weg()), Ui.breed(t, 40));
+        int prijs = Regels.van(c).prijsExtra(id, Tijd.nu());
         int nog = Regels.van(c).extraOver(id, Tijd.vandaag());
-        if (nog > 0 && !s.streng) l.addView(Ui.knop(t, "Nog " + Regels.van(c).extraMin + " minuten (−" + Regels.van(c).prijsExtra(id, Tijd.nu()) + " kolen, kan nog " + nog + "×)", false, x -> Slot.vraag(t, true, () -> {
+        if (nog > 0 && !s.streng) l.addView(Ui.knop(t, "Nog " + Regels.van(c).extraMin + " minuten (" + (prijs > 0 ? "−" + prijs + " kolen, " : "") + "kan nog " + nog + "×)", false, x -> Slot.vraag(t, true, () -> {
             Regels.van(c).geefExtra(id, Tijd.nu(), Tijd.vandaag());
             weg();
             Intent terug = c.getPackageManager().getLaunchIntentForPackage(id);

@@ -13,7 +13,7 @@ import java.util.Set;
 
 /** Categorie maken of wijzigen. Pas bij Bewaren wordt er iets vastgelegd. */
 public class GroepActivity extends BewerkActivity {
-    private static final List<String> SOCIALS = Arrays.asList("com.instagram.android", "com.instagram.barcelona",
+    static final List<String> SOCIALS = Arrays.asList("com.instagram.android", "com.instagram.barcelona",
             "com.facebook.katana", "com.facebook.lite", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill",
             "com.snapchat.android", "com.twitter.android", "com.reddit.frontpage", "com.pinterest",
             "com.linkedin.android", "com.bereal.ft", "com.tumblr", "xyz.blueskyweb.app", "org.joinmastodon.android");
@@ -55,7 +55,13 @@ public class GroepActivity extends BewerkActivity {
                 .setMessage("Categorie " + bestaand.naam + " verwijderen? De apps zelf blijven staan."
                         + (r.grill.lopend(bestaand.id) == null ? "" : " Er loopt een time-out: die brandt aan en kost "
                         + r.grill.lopend(bestaand.id).boete() + " kolen."))
-                .setPositiveButton("Verwijderen", (d, x) -> { r.groepen.remove(bestaand); r.grill.stop(bestaand.id, Tijd.nu()); r.bewaar(); finish(); })
+                .setPositiveButton("Verwijderen", (d, x) -> {
+                    if (!Ui.wijzig(this, () -> r.groepen.remove(bestaand))) {
+                        r.grill.stop(bestaand.id, Tijd.nu());
+                        r.bewaar();
+                    }
+                    finish();
+                })
                 .setNegativeButton("Annuleren", null).show());
         Runnable toon = () -> {
             if (socials && b == null) for (Apps.App a : Apps.lijst) if (SOCIALS.contains(a.id)) apps.add(a.id);
@@ -76,13 +82,13 @@ public class GroepActivity extends BewerkActivity {
             return;
         }
         Groep g = bestaand == null ? new Groep() : bestaand;
-        g.naam = naam.getText().toString().trim();
-        if (g.naam.isEmpty()) g.naam = "Categorie";
-        g.apps = apps;
-        g.limiet = limiet;
-        Regels r = Regels.van(this);
-        if (bestaand == null) r.groepen.add(g);
-        r.bewaar();
+        String n = naam.getText().toString().trim();
+        Ui.wijzig(this, () -> {
+            g.naam = n.isEmpty() ? "Categorie" : n;
+            g.apps = apps;
+            g.limiet = limiet;
+            if (bestaand == null) Regels.van(this).groepen.add(g);
+        });
         finish();
     }
 

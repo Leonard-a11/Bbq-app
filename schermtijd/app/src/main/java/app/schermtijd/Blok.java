@@ -3,9 +3,11 @@ package app.schermtijd;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.BitSet;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 /** Een bloktijd: vaste uren waarin gekozen apps dicht zijn. */
 class Blok {
@@ -13,6 +15,8 @@ class Blok {
 
     static final String[] DAGEN = {"Maandag", "Dinsdag", "Woensdag", "Donderdag", "Vrijdag", "Zaterdag", "Zondag"};
 
+    /** Blijft gelijk als de tijden veranderen. */
+    String id = UUID.randomUUID().toString();
     String naam = "";
     boolean aan = true;
     /** Bit 0 = maandag … bit 6 = zondag; de dag waarop het blok begint. */
@@ -27,6 +31,18 @@ class Blok {
         return new long[]{
                 d.atTime(LocalTime.of(van / 60, van % 60)).atZone(z).toInstant().toEpochMilli(),
                 eind.atTime(LocalTime.of(tot / 60, tot % 60)).atZone(z).toInstant().toEpochMilli()};
+    }
+
+    /** Alle minuten van de week waarin dit blok dicht is. */
+    BitSet minuten() {
+        BitSet b = new BitSet(7 * 1440);
+        if (!aan) return b;
+        for (int d = 0; d < 7; d++) {
+            if ((dagen & 1 << d) == 0) continue;
+            int begin = d * 1440 + van, duur = tot <= van ? tot + 1440 - van : tot - van;
+            for (int m = 0; m < duur; m++) b.set((begin + m) % (7 * 1440));
+        }
+        return b;
     }
 
     static String klok(int min) {

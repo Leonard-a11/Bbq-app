@@ -27,6 +27,7 @@ public class BlokActivity extends BewerkActivity {
         int nr = getIntent().getIntExtra("nr", -1);
         if (nr >= 0 && nr < r.blokken.size()) {
             bestaand = r.blokken.get(nr);
+            w.id = bestaand.id;
             w.naam = bestaand.naam;
             w.aan = bestaand.aan;
             w.dagen = bestaand.dagen;
@@ -100,7 +101,7 @@ public class BlokActivity extends BewerkActivity {
         l.addView(appLijst, Ui.breed(this, 8));
         if (bestaand != null) Ui.balkknop(l, "Verwijderen", v -> Ui.dialoog(this)
                 .setMessage("Bloktijd " + bestaand.naam + " verwijderen?")
-                .setPositiveButton("Verwijderen", (d, x) -> { r.blokken.remove(bestaand); r.bewaar(); finish(); })
+                .setPositiveButton("Verwijderen", (d, x) -> { Ui.wijzig(this, () -> r.blokken.remove(bestaand)); finish(); })
                 .setNegativeButton("Annuleren", null).show());
         beginBewerken(b);
         if (Apps.lijst.isEmpty()) Apps.laad(this, this::toonApps);
@@ -178,10 +179,11 @@ public class BlokActivity extends BewerkActivity {
         w.naam = naam.getText().toString().trim();
         if (w.naam.isEmpty()) w.naam = "Bloktijd";
         Regels r = Regels.van(this);
-        int i = r.blokken.indexOf(bestaand);
-        if (i >= 0) r.blokken.set(i, w);
-        else r.blokken.add(w);
-        r.bewaar();
+        Ui.wijzig(this, () -> {
+            int i = r.blokken.indexOf(bestaand);
+            if (i >= 0) r.blokken.set(i, w);
+            else r.blokken.add(w);
+        });
         finish();
     }
 }

@@ -43,6 +43,9 @@
         <activity android:name=".GroepActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize|stateHidden" />
 
+        <activity android:name=".PlanActivity" android:exported="false"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
         <activity android:name=".InstellingenActivity" android:exported="false" />
 
         <service android:name=".SnelTegel" android:exported="true"

@@ -135,8 +135,15 @@ public class AppActivity extends Activity {
         LinearLayout k = Ui.kaart(this);
         LinearLayout limiet = new LinearLayout(this);
         limiet.setOrientation(LinearLayout.VERTICAL);
-        Ui.limietKaart(limiet, l, false, n -> { r.zetLimiet(app, n[0], n[1]); ververs(); });
+        Ui.limietKaart(limiet, l, false, n -> {
+            if (Ui.meldUitstel(this, r.zetLimiet(app, n[0], n[1]))) klok.post(this::toonRegels);
+            ververs();
+        });
         k.addView(limiet);
+        if (r.morgen.containsKey("limiet:" + app))
+            k.addView(Ui.tekst(this, "Vanaf morgenochtend: " + r.omschrijf(this, "limiet:" + app), 14, R.color.let_op, true), Ui.breed(this, 8));
+        if (r.plan.limiet() >= 0 && r.plan.groep.apps.contains(app))
+            k.addView(Ui.tekst(this, "Hoort bij je programma (samen " + Plan.tijd(r.plan.limiet()) + " per dag).", 14, R.color.zacht, false), Ui.breed(this, 8));
         for (Groep g : r.groepen)
             if (g.apps.contains(app) && g.heeftLimiet()) k.addView(Ui.tekst(this, "Telt ook mee voor de limiet van " + g.naam
                     + " (" + Tijd.limiet(g.limiet(Tijd.vandaag())).toLowerCase(java.util.Locale.ROOT) + " vandaag).", 14, R.color.zacht, false), Ui.breed(this, 8));
@@ -147,8 +154,7 @@ public class AppActivity extends Activity {
         if (r.blokken.isEmpty()) k.addView(Ui.tekst(this, "Je hebt nog geen bloktijden.", 15, R.color.zacht, false));
         for (Blok b : r.blokken) {
             Switch s = Ui.schakelaar(this, b.apps.contains(app), aan -> {
-                if (aan) b.apps.add(app); else b.apps.remove(app);
-                r.bewaar();
+                if (Ui.wijzig(this, () -> { if (aan) b.apps.add(app); else b.apps.remove(app); })) klok.post(this::toonRegels);
                 ververs();
             });
             s.setText(b.naam + "\n" + b.tijden() + ", " + b.dagTekst() + (b.aan ? "" : " (staat uit)"));

@@ -185,6 +185,14 @@ class Ui {
         }
     }
 
+    /** Wijzigt de regels en meldt het als dat pas morgenochtend ingaat. */
+    static boolean wijzig(Context c, Runnable doe) { return meldUitstel(c, Regels.van(c).wijzig(doe)); }
+
+    static boolean meldUitstel(Context c, boolean uitgesteld) {
+        if (uitgesteld) android.widget.Toast.makeText(c, "Versoepelen gaat morgenochtend in", android.widget.Toast.LENGTH_LONG).show();
+        return uitgesteld;
+    }
+
     static EditText invoer(Context c, String hint, String waarde) {
         EditText e = new EditText(c);
         e.setHint(hint);

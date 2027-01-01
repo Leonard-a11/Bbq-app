@@ -302,6 +302,119 @@ public class BewakingTest {
         assertTrue(regels.grill.verwerk(nu + 120 * MIN).isEmpty());
     }
 
+    @Test public void vraagtWaaromBijOpenen() {
+        regels.plan.start(java.util.Collections.singleton(INSTA), 30, "ik me verveel", "pak ik mijn boek", Tijd.vandaag());
+        open("nl.nu", nu);
+        service();
+        wacht(3);
+        assertEquals(0, aantalSchermen());
+        naar("nl.nu", INSTA);
+        wacht(2);
+        assertEquals(1, aantalSchermen());
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+        teken(bovenste(), "vraag");
+        zoek(bovenste(), "Verveling").performClick();
+        assertEquals("meetweek: meteen door", 0, aantalSchermen());
+        wacht(120);
+        assertEquals("niet nog eens", 0, aantalSchermen());
+        naar(INSTA, THUIS);
+        wacht(11 * 60);
+
+        regels.plan.begin = 60;
+        regels.plan.stap = 2;
+        regels.plan.zetLimiet();
+        while (shadowOf(c).getNextStartedActivity() != null) { }
+        naar(THUIS, INSTA);
+        wacht(2);
+        zoek(bovenste(), "Gewoonte").performClick();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+        teken(bovenste(), "afspraak");
+        assertNotNull(zoek(bovenste(), "Als ik me verveel, dan pak ik mijn boek."));
+        assertFalse(zoek(bovenste(), "Toch openen").isEnabled());
+        wacht(6);
+        assertTrue(zoek(bovenste(), "Toch openen").isEnabled());
+        zoek(bovenste(), "Doe ik").performClick();
+        assertEquals(0, aantalSchermen());
+        assertTrue(shadowOf(c).getNextStartedActivity().hasCategory(Intent.CATEGORY_HOME));
+        assertEquals(1, regels.plan.afgezien);
+        assertEquals(1, regels.plan.aantal(0));
+        naar(INSTA, THUIS);
+        wacht(11 * 60);
+        // startscherm of gesprek: de vraag gaat vanzelf weg
+        naar(THUIS, INSTA);
+        wacht(2);
+        assertEquals(1, aantalSchermen());
+        naar(INSTA, "nl.app");
+        wacht(2);
+        assertEquals(0, aantalSchermen());
+    }
+
+    @Test public void programmaSchermen() {
+        voorbeeld();
+        regels.limieten.clear();
+        PlanActivity a = scherm(PlanActivity.class, new Intent(), "plan-start");
+        View v = a.getWindow().getDecorView();
+        zoek(v, "Programma starten").performClick();
+        assertFalse("zonder apps niet", regels.plan.actief);
+        zoek(v, "Instagram").performClick();
+        zoek(v, "45 min").performClick();
+        zoek(v, "Programma starten").performClick();
+        assertTrue(regels.plan.actief);
+        assertTrue(regels.traag);
+        assertEquals(45, regels.plan.doel);
+        assertNotNull(zoek(a.getWindow().getDecorView(), "Alleen kijken"));
+
+        Plan p = regels.plan;
+        java.time.LocalDate d = Tijd.vandaag();
+        p.start(java.util.Collections.singleton(INSTA), 30, "ik me verveel op de bank", "pak ik mijn boek", d.minusDays(23));
+        int[] m = {110, 95, 80, 102, 90, 120, 103, 70, 85, 60, 95, 80, 74, 66, 60, 71, 55, 64, 90, 58, 62, 40, 35};
+        for (int dag = 0; dag < m.length; dag++) {
+            java.util.List<java.util.Map<String, Long>> w = new java.util.ArrayList<>();
+            for (int i = 0; i < 7; i++) w.add(java.util.Collections.emptyMap());
+            w.set(5, java.util.Collections.singletonMap(INSTA, m[dag] * MIN));
+            if (dag == 15) for (int i = 0; i < 6; i++) p.antwoord(i % 3 == 0 ? 1 : 0, nu);
+            p.verwerk(w, d.minusDays(22 - dag));
+        }
+        for (int i : new int[]{0, 0, 0, 0, 1, 1, 2, 3}) p.antwoord(i, nu);
+        p.afgezien = 5;
+        for (String t : new String[]{"licht-", "donker-"}) {
+            if (t.startsWith("donker")) RuntimeEnvironment.setQualifiers("+night");
+            a = scherm(PlanActivity.class, new Intent(), t + "plan");
+            View s = zoek(a.getWindow().getDecorView(), "Je afspraak met jezelf");
+            assertNotNull(zoek(a.getWindow().getDecorView(), "Terugblik week 3"));
+            assertNotNull(zoek(a.getWindow().getDecorView(), "38 min van 1 u 10 min"));
+            while (!(s instanceof android.widget.ScrollView)) s = (View) s.getParent();
+            s.scrollTo(0, 5000);
+            teken(a.getWindow().getDecorView(), t + "plan2");
+        }
+        RuntimeEnvironment.setQualifiers("+notnight");
+        zoek(a.getWindow().getDecorView(), "Verder").performClick();
+        assertFalse(p.terugblik);
+        HoofdActivity h = scherm(HoofdActivity.class, new Intent(), "plan-hoofd");
+        assertNotNull(zoek(h.getWindow().getDecorView(), "Programma: nog"));
+        p.stap = Plan.KLAAR;
+        a = scherm(PlanActivity.class, new Intent(), "plan-klaar");
+        zoek(a.getWindow().getDecorView(), "Limiet houden").performClick();
+        assertFalse(p.actief);
+        assertEquals(30, regels.groepen.get(regels.groepen.size() - 1).limiet[0]);
+    }
+
+    @Test public void weekWordtVanzelfAfgesloten() throws Exception {
+        regels.plan.start(java.util.Collections.singleton(INSTA), 30, "a", "b", Tijd.vandaag().minusDays(7));
+        for (int i = 1; i < 7; i++) {
+            open(INSTA, nu - i * 1440 * MIN - 95 * MIN);
+            dicht(INSTA, nu - i * 1440 * MIN);
+        }
+        service();
+        for (int i = 0; i < 50 && regels.plan.stap == 0; i++) {
+            Thread.sleep(20);
+            shadowOf(Looper.getMainLooper()).idle();
+        }
+        assertEquals(1, regels.plan.stap);
+        assertEquals(95, regels.plan.begin);
+        assertTrue(shadowOf(c.getSystemService(NotificationManager.class)).getNotification(4).extras.getString(Notification.EXTRA_TEXT).startsWith("Week 1 zit erop"));
+    }
+
     void naar(String van, String app) {
         dicht(van, Tijd.nu());
         open(app, Tijd.nu());

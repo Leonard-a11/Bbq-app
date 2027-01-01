@@ -9,6 +9,7 @@ import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.os.Bundle;
 import android.widget.LinearLayout;
+import android.widget.Switch;
 
 import java.util.Locale;
 import java.util.function.IntConsumer;
@@ -46,6 +47,17 @@ public class InstellingenActivity extends Activity {
         k = deel("Extra tijd");
         keuze(k, "Aantal keer per dag, per app", r.extraKeerMax, new int[]{0, 1, 2, 3, 5}, m -> m == 0 ? "Nooit" : m + "×", m -> r.extraKeerMax = m);
         keuze(k, "Hoe lang", r.extraMin, new int[]{1, 5, 10, 15}, m -> m + " min", m -> r.extraMin = m);
+
+        k = deel("Zwakke momenten");
+        Switch s = Ui.schakelaar(this, r.traag, aan -> { if (Ui.wijzig(this, () -> r.traag = aan)) l.post(this::toon); });
+        s.setText("Versoepelen gaat pas morgenochtend in");
+        s.setTextSize(16);
+        s.setTextColor(getColor(R.color.tekst));
+        s.setMinHeight(Ui.dp(this, 52));
+        k.addView(s);
+        k.addView(Ui.tekst(this, "Strenger maken kan altijd meteen. Een vergissing kun je vijf minuten lang terugdraaien.", 14, R.color.zacht, false));
+        for (String wat : new java.util.ArrayList<>(r.morgen.keySet()))
+            k.addView(Ui.keuzeRij(this, "Morgen: " + r.omschrijf(this, wat), "Toch niet", v -> { r.morgen.remove(wat); r.bewaar(); toon(); }));
 
         k = deel("Pincode");
         boolean pin = !r.pin.isEmpty();
@@ -108,8 +120,7 @@ public class InstellingenActivity extends Activity {
                 if (opties[i] == nu) sel = i;
             }
             Ui.dialoog(this).setTitle(naam).setSingleChoiceItems(s, sel, (d, i) -> {
-                zet.accept(opties[i]);
-                Regels.van(this).bewaar();
+                Ui.wijzig(this, () -> zet.accept(opties[i]));
                 d.dismiss();
                 toon();
             }).show();

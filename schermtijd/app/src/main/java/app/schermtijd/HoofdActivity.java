@@ -47,6 +47,8 @@ public class HoofdActivity extends Activity {
     private long gemiddeld = -1, meestWeek;
     private Apps.App meest;
     private LinearLayout toegang, tip, blokken, groepen;
+    private LinearLayout plan;
+    private String planStand = "";
     private View appsDeel, groepDeel, blokDeel, inzichtDeel, grillDeel;
     private EditText zoek;
     private int tab;
@@ -105,6 +107,8 @@ public class HoofdActivity extends Activity {
         tip = Ui.kaart(this);
         tip.setVisibility(View.GONE);
         apps.addView(tip, Ui.breed(this, 12));
+        plan = Ui.kaart(this);
+        apps.addView(plan, Ui.breed(this, 12));
         apps.addView(zoek, Ui.breed(this, 12));
         ListView lv = new ListView(this);
         lv.setAdapter(lijst);
@@ -241,6 +245,36 @@ public class HoofdActivity extends Activity {
     }
 
     /** Eerste stap voor wie nog niets heeft ingesteld. */
+    private void toonPlan() {
+        Plan p = Regels.van(this).plan;
+        int lim = p.limiet();
+        long ms = p.groep.gebruikt(Meter.vandaag());
+        String kop = !p.actief ? "Je gewoonte veranderen" : p.stap == Plan.KLAAR ? "Het is je gelukt" : p.terugblik ? "Week " + p.weken.size() + " zit erop"
+                : lim < 0 ? "Programma: alleen kijken" : "Programma: " + (ms < lim * 60_000L ? "nog " + Tijd.over(lim * 60_000L - ms) : "klaar voor vandaag");
+        String sub = !p.actief ? "In 8 weken stap voor stap naar minder" : p.stap == Plan.KLAAR ? "Bekijk wat je hebt bereikt" : p.terugblik ? "Bekijk je terugblik"
+                : "Week " + p.weekNummer() + ", dag " + p.dagVanWeek(Tijd.vandaag()) + (p.gewonnen() > 0 ? " · " + Plan.tijd(p.gewonnen()) + " teruggewonnen" : "");
+        String stand = kop + sub + (lim > 0 ? ms / 60_000 : 0);
+        if (stand.equals(planStand)) return;
+        planStand = stand;
+        plan.removeAllViews();
+        LinearLayout rij = Ui.rij(this), t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.addView(Ui.tekst(this, kop, 16, R.color.tekst, true));
+        t.addView(Ui.tekst(this, sub, 14, R.color.zacht, false));
+        rij.addView(t, Ui.rest());
+        rij.addView(Ui.tekst(this, "›", 20, R.color.accent, true));
+        plan.addView(rij);
+        if (lim > 0) {
+            Ui.Balk b = new Ui.Balk(this);
+            float over = 1 - ms / (lim * 60_000f);
+            b.zet(over, over <= 0 ? R.color.rood : over < .2f ? R.color.let_op : R.color.accent);
+            LinearLayout.LayoutParams bp = Ui.breed(this, 10);
+            bp.height = Ui.dp(this, 6);
+            plan.addView(b, bp);
+        }
+        plan.setOnClickListener(v -> startActivity(new Intent(this, PlanActivity.class)));
+    }
+
     private void toonTip() {
         boolean nodig = meest != null && Regels.van(this).appsMetRegel().isEmpty() && toegang.getVisibility() == View.GONE;
         tip.setVisibility(nodig ? View.VISIBLE : View.GONE);
@@ -251,7 +285,7 @@ public class HoofdActivity extends Activity {
         tip.addView(Ui.tekst(this, "Je gebruikte deze app de afgelopen 7 dagen het meest: " + Tijd.duur(meestWeek) + ".",
                 14, R.color.zacht, false), Ui.breed(this, 2));
         tip.addView(Ui.knop(this, "Limiet instellen", true, v -> Slot.vraag(this, () -> Ui.vraagLimiet(this, "Limiet per dag voor " + Apps.naam(this, id), -1, m -> {
-            Regels.van(this).zetLimiet(id, m, m);
+            Ui.meldUitstel(this, Regels.van(this).zetLimiet(id, m, m));
             toonTip();
             ververs();
         }))), Ui.breed(this, 12));
@@ -315,6 +349,7 @@ public class HoofdActivity extends Activity {
         if (mag) Meter.bijwerken(this);
         toonToegang();
         lijst.bereken();
+        toonPlan();
         toonGroepen();
         if (tab == 4) grill.ververs(lijst.totaal, gemiddeld);
         totaal.setText(Tijd.duur(lijst.totaal));
@@ -471,10 +506,11 @@ public class HoofdActivity extends Activity {
             links.setOrientation(LinearLayout.VERTICAL);
             links.addView(Ui.tekst(this, b.naam, 16, R.color.tekst, true));
             links.addView(Ui.tekst(this, b.tijden(), 22, R.color.tekst, true));
+            if (r.morgen.containsKey("blok:" + b.id)) links.addView(Ui.tekst(this, "Verandert morgenochtend", 14, R.color.let_op, true));
             links.addView(Ui.tekst(this, b.dagTekst() + " · " + b.apps.size() + (b.apps.size() == 1 ? " app" : " apps"),
                     14, R.color.zacht, false));
             rij.addView(links, Ui.rest());
-            Switch s = Ui.schakelaar(this, b.aan, aan -> { b.aan = aan; r.bewaar(); });
+            Switch s = Ui.schakelaar(this, b.aan, aan -> { if (Ui.wijzig(this, () -> b.aan = aan)) klok.post(this::toonBlokken); });
             s.setContentDescription(b.naam + " aan of uit");
             s.setMinHeight(Ui.dp(this, 48));
             rij.addView(s);

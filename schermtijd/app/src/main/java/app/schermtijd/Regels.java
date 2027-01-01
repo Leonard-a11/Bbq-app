@@ -11,13 +11,17 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.Objects;
 
 /** Alle ingestelde limieten en bloktijden, plus de extra tijd van vandaag. */
 class Regels {
@@ -36,6 +40,14 @@ class Regels {
     final Groep alles = new Groep();
     { alles.naam = "Alle apps"; alles.id = "alles"; }
     final Grill grill = new Grill();
+    final Plan plan = new Plan();
+    /** Versoepelen gaat pas de volgende ochtend in. */
+    boolean traag;
+    /** Uitgestelde wijzigingen: wat (zie momentopname) naar de nieuwe toestand, of "" voor weg. */
+    final Map<String, String> morgen = new LinkedHashMap<>();
+    private long morgenOp;
+    /** Net gewijzigd: toestand ervoor en wanneer. Een vergissing mag meteen terug. */
+    private final Map<String, Object[]> net = new HashMap<>();
     /** Time-out per losse app: tot wanneer. */
     private final Map<String, Long> pauzeTot = new HashMap<>();
     private final Set<String> pauzeStreng = new HashSet<>();
@@ -66,10 +78,193 @@ class Regels {
         return l == null ? -1 : l[dag.getDayOfWeek().getValue() > 5 ? 1 : 0];
     }
 
-    void zetLimiet(String app, int doordeweeks, int weekend) {
-        if (doordeweeks < 0 && weekend < 0) limieten.remove(app);
-        else limieten.put(app, new int[]{doordeweeks, weekend});
+    /** Geeft true als dit pas morgen ingaat. */
+    boolean zetLimiet(String app, int doordeweeks, int weekend) {
+        return wijzig(() -> {
+            if (doordeweeks < 0 && weekend < 0) limieten.remove(app);
+            else limieten.put(app, new int[]{doordeweeks, weekend});
+        });
+    }
+
+    /** Categorieën plus het programma: alles met een gezamenlijke limiet. */
+    private List<Groep> limietGroepen() {
+        if (!plan.actief) return groepen;
+        List<Groep> l = new ArrayList<>(groepen);
+        l.add(plan.groep);
+        return l;
+    }
+
+    // --- versoepelen gaat morgen in ---
+
+    /**
+     * Voert een wijziging uit en bewaart. Maakt die iets losser terwijl traag aan staat, dan wordt dat deel
+     * teruggezet en gaat het de volgende ochtend alsnog in. Geeft true als er iets is uitgesteld.
+     */
+    boolean wijzig(Runnable doe) {
+        boolean wasTraag = traag, uitgesteld = false;
+        long nu = Tijd.nu();
+        List<Groep> oudeGroepen = new ArrayList<>(groepen);
+        try {
+            Map<String, String> voor = momentopname();
+            doe.run();
+            Map<String, String> na = momentopname();
+            Set<String> wat = new TreeSet<>(voor.keySet());
+            wat.addAll(na.keySet());
+            for (String w : wat) {
+                String oud = voor.get(w), nieuw = na.get(w);
+                if (Objects.equals(oud, nieuw)) continue;
+                Object[] n = net.get(w);
+                boolean vers = n != null && nu - (long) n[1] < 5 * 60_000 && nu >= (long) n[1];
+                if (wasTraag && losser(w, oud, nieuw) && !(vers && !losser(w, (String) n[0], nieuw))) {
+                    for (Groep g : oudeGroepen) if (w.equals("groep:" + g.id) && !groepen.contains(g)) groepen.add(Math.min(oudeGroepen.indexOf(g), groepen.size()), g);
+                    zetToestand(w, oud);
+                    morgen.put(w, nieuw == null ? "" : nieuw);
+                    morgenOp = ochtend(nu);
+                    uitgesteld = true;
+                } else {
+                    morgen.remove(w);
+                    if (!vers) net.put(w, new Object[]{oud, nu});
+                }
+            }
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
         bewaar();
+        return uitgesteld;
+    }
+
+    /** Vijf uur 's ochtends, minstens vier uur verderop. */
+    static long ochtend(long nu) {
+        ZoneId z = ZoneId.systemDefault();
+        LocalDate d = Teller.datum(nu, z);
+        while (true) {
+            long t = d.atTime(5, 0).atZone(z).toInstant().toEpochMilli();
+            if (t - nu >= 4 * 3_600_000L) return t;
+            d = d.plusDays(1);
+        }
+    }
+
+    void voerUitgesteldeDoor(long nu) {
+        if (morgen.isEmpty() || nu < morgenOp) return;
+        Map<String, String> l = new LinkedHashMap<>(morgen);
+        morgen.clear();
+        try {
+            for (Map.Entry<String, String> e : l.entrySet()) zetToestand(e.getKey(), e.getValue().isEmpty() ? null : e.getValue());
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        bewaar();
+    }
+
+    /** Alles wat losser of strenger kan, per onderdeel als tekst. */
+    private Map<String, String> momentopname() throws JSONException {
+        Map<String, String> m = new HashMap<>();
+        for (Map.Entry<String, int[]> e : limieten.entrySet())
+            m.put("limiet:" + e.getKey(), new JSONObject().put("limiet", new JSONArray().put(e.getValue()[0]).put(e.getValue()[1])).toString());
+        for (Blok b : blokken) m.put("blok:" + b.id, blok(b).toString());
+        for (Groep g : groepen) m.put("groep:" + g.id, new JSONObject().put("naam", g.naam).put("apps", new JSONArray(new TreeSet<>(g.apps)))
+                .put("limiet", new JSONArray().put(g.limiet[0]).put(g.limiet[1])).toString());
+        m.put("instel", new JSONObject().put("extraMin", extraMin).put("extraKeerMax", extraKeerMax).put("traag", traag).toString());
+        if (plan.actief) m.put("plan", new JSONObject().put("doel", plan.doel).toString());
+        return m;
+    }
+
+    private static Set<String> namen(JSONObject o) throws JSONException {
+        Set<String> s = new HashSet<>();
+        for (int i = 0; i < o.getJSONArray("apps").length(); i++) s.add(o.getJSONArray("apps").getString(i));
+        return s;
+    }
+
+    private static boolean limietLosser(JSONObject o, JSONObject n) throws JSONException {
+        for (int i = 0; i < 2; i++) {
+            int a = o.getJSONArray("limiet").getInt(i), b = n == null ? -1 : n.getJSONArray("limiet").getInt(i);
+            if (a >= 0 && (b < 0 || b > a)) return true;
+        }
+        return false;
+    }
+
+    private static boolean losser(String wat, String oud, String nieuw) throws JSONException {
+        if (oud == null) return false;
+        JSONObject o = new JSONObject(oud), n = nieuw == null ? null : new JSONObject(nieuw);
+        switch (wat.split(":")[0]) {
+            case "limiet": return limietLosser(o, n);
+            case "groep":
+                boolean heeft = o.getJSONArray("limiet").getInt(0) >= 0 || o.getJSONArray("limiet").getInt(1) >= 0;
+                return heeft && (limietLosser(o, n) || !namen(n).containsAll(namen(o)));
+            case "blok":
+                BitSet uren = leesBlok(o, new Blok()).minuten();
+                if (uren.isEmpty()) return false;
+                if (n == null || !namen(n).containsAll(namen(o))) return true;
+                uren.andNot(leesBlok(n, new Blok()).minuten());
+                return !uren.isEmpty();
+            case "instel": return n.getInt("extraMin") > o.getInt("extraMin") || n.getInt("extraKeerMax") > o.getInt("extraKeerMax")
+                    || o.getBoolean("traag") && !n.getBoolean("traag");
+            default: return n == null || n.getInt("doel") > o.getInt("doel");
+        }
+    }
+
+    private void zetToestand(String wat, String json) throws JSONException {
+        JSONObject o = json == null ? null : new JSONObject(json);
+        String id = wat.substring(wat.indexOf(':') + 1);
+        switch (wat.split(":")[0]) {
+            case "limiet":
+                if (o == null) limieten.remove(id);
+                else limieten.put(id, new int[]{o.getJSONArray("limiet").getInt(0), o.getJSONArray("limiet").getInt(1)});
+                return;
+            case "groep":
+                if (o == null) groepen.removeIf(g -> g.id.equals(id));
+                for (Groep g : groepen) if (g.id.equals(id)) {
+                    g.naam = o.getString("naam");
+                    g.apps = namen(o);
+                    g.limiet = new int[]{o.getJSONArray("limiet").getInt(0), o.getJSONArray("limiet").getInt(1)};
+                }
+                return;
+            case "blok":
+                if (o == null) {
+                    blokken.removeIf(b -> b.id.equals(id));
+                    return;
+                }
+                for (Blok b : blokken) if (b.id.equals(id)) {
+                    leesBlok(o, b);
+                    return;
+                }
+                blokken.add(leesBlok(o, new Blok()));
+                return;
+            case "instel":
+                extraMin = o.getInt("extraMin");
+                extraKeerMax = o.getInt("extraKeerMax");
+                traag = o.getBoolean("traag");
+                return;
+            default:
+                if (o == null) plan.stop();
+                else {
+                    plan.actief = true;
+                    plan.zetDoel(o.getInt("doel"));
+                }
+        }
+    }
+
+    /** Wat er morgenochtend verandert, in gewone woorden. */
+    String omschrijf(Context c, String wat) {
+        String s = morgen.get(wat), id = wat.substring(wat.indexOf(':') + 1);
+        try {
+            JSONObject o = s.isEmpty() ? null : new JSONObject(s);
+            switch (wat.split(":")[0]) {
+                case "limiet": {
+                    if (o == null) return Apps.naam(c, id) + ": geen limiet";
+                    int a = o.getJSONArray("limiet").getInt(0), b = o.getJSONArray("limiet").getInt(1);
+                    return Apps.naam(c, id) + ": " + Tijd.limiet(a) + (a == b ? "" : ", weekend " + Tijd.limiet(b));
+                }
+                case "groep": for (Groep g : groepen) if (g.id.equals(id)) return "Categorie " + g.naam + (o == null ? " verdwijnt" : " wordt aangepast");
+                    return "Categorie";
+                case "blok": for (Blok b : blokken) if (b.id.equals(id)) return "Bloktijd " + b.naam + (o == null ? " verdwijnt" : o.getBoolean("aan") ? " wordt aangepast" : " gaat uit");
+                    return "Bloktijd";
+                case "instel": return "Extra tijd en versoepelen";
+                default: return o == null ? "programma stopt" : "doel " + Plan.tijd(o.getInt("doel"));
+            }
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     // --- time-out ---
@@ -135,7 +330,7 @@ class Regels {
 
     boolean heeftDaglimiet(LocalDate dag) {
         for (String a : limieten.keySet()) if (limiet(a, dag) >= 0) return true;
-        for (Groep g : groepen) if (g.limiet(dag) >= 0) return true;
+        for (Groep g : limietGroepen()) if (g.limiet(dag) >= 0) return true;
         return false;
     }
 
@@ -143,10 +338,13 @@ class Regels {
     boolean binnenLimieten(Map<String, Long> gebruik, LocalDate dag) {
         for (String a : limieten.keySet())
             if (limiet(a, dag) >= 0 && gebruik.getOrDefault(a, 0L) > (limiet(a, dag) + 1) * 60_000L) return false;
-        for (Groep g : groepen)
+        for (Groep g : limietGroepen())
             if (g.limiet(dag) >= 0 && g.gebruikt(gebruik) > (g.limiet(dag) + 1) * 60_000L) return false;
         return true;
     }
+
+    /** Aan het eind van het programma kost extra tijd niets meer. */
+    private boolean zacht(String app) { return plan.afbouwen() && plan.groep.apps.contains(app); }
 
     /** Wat extra tijd voor deze app nu kost. */
     int prijsExtra(String app, long nu) {
@@ -154,7 +352,7 @@ class Regels {
         Grill.Kook k = heeftPauze(app, nu) ? grill.lopend(app) : null;
         if (k != null) p += k.boete();
         for (Groep g : groepenUit(nu)) if (g.apps.contains(app) && (k = grill.lopend(g.id)) != null) p += k.boete();
-        return p == 0 ? Grill.BOETE_EXTRA : p;
+        return p > 0 ? p : zacht(app) ? 0 : Grill.BOETE_EXTRA;
     }
 
     /** Het gerecht van een time-out waar deze app in zit, of null. */
@@ -180,7 +378,7 @@ class Regels {
     boolean heeftRegel(String app) {
         if (limieten.containsKey(app) || heeftPauze(app, Tijd.nu())) return true;
         for (Groep g : groepenUit(Tijd.nu())) if (g.apps.contains(app)) return true;
-        for (Groep g : groepen) if (g.heeftLimiet() && g.apps.contains(app)) return true;
+        for (Groep g : limietGroepen()) if (g.heeftLimiet() && g.apps.contains(app)) return true;
         for (Blok b : blokken) if (b.aan && b.apps.contains(app)) return true;
         return false;
     }
@@ -189,7 +387,7 @@ class Regels {
         Set<String> s = new HashSet<>(limieten.keySet());
         for (Blok b : blokken) if (b.aan) s.addAll(b.apps);
         for (Groep g : groepenUit(Tijd.nu())) s.addAll(g.apps);
-        for (Groep g : groepen) if (g.heeftLimiet()) s.addAll(g.apps);
+        for (Groep g : limietGroepen()) if (g.heeftLimiet()) s.addAll(g.apps);
         for (String a : pauzeTot.keySet()) if (heeftPauze(a, Tijd.nu())) s.add(a);
         return s;
     }
@@ -207,10 +405,10 @@ class Regels {
         }
         extraKeer.merge(app, 1, Integer::sum);
         vrijTot.put(app, nu + extraMin * 60_000L);
-        grill.extraGenomen(dag);
+        if (!zacht(app)) grill.extraGenomen(dag);
         boolean verbrand = heeftPauze(app, nu) && grill.mislukt(app);
         for (Groep g : groepenUit(nu)) if (g.apps.contains(app)) verbrand |= grill.mislukt(g.id);
-        if (!verbrand) grill.boeteExtra();
+        if (!verbrand && !zacht(app)) grill.boeteExtra();
         bewaar();
         return true;
     }
@@ -256,7 +454,7 @@ class Regels {
             s.limiet = min * 60_000L;
             s.over = Math.max(0, s.limiet - s.gebruikt);
         }
-        for (Groep g : groepen) {
+        for (Groep g : limietGroepen()) {
             int m = g.limiet(dag);
             if (m < 0 || !g.apps.contains(app)) continue;
             long samen = g.gebruikt(gebruik), over = Math.max(0, m * 60_000L - samen);
@@ -317,8 +515,7 @@ class Regels {
                 l.put(e.getKey(), new JSONArray().put(e.getValue()[0]).put(e.getValue()[1]));
             JSONArray bl = new JSONArray();
             for (Blok b : blokken)
-                bl.put(new JSONObject().put("naam", b.naam).put("aan", b.aan).put("dagen", b.dagen)
-                        .put("van", b.van).put("tot", b.tot).put("apps", new JSONArray(b.apps)));
+                bl.put(blok(b));
             for (Map.Entry<String, Long> e : vrijTot.entrySet()) v.put(e.getKey(), e.getValue());
             for (Map.Entry<String, Integer> e : extraKeer.entrySet()) k.put(e.getKey(), e.getValue());
             JSONArray gr = new JSONArray();
@@ -327,12 +524,28 @@ class Regels {
             for (Map.Entry<String, Long> e : pauzeTot.entrySet()) pz.put(e.getKey(), e.getValue());
             o.put("pauzeStreng", new JSONArray(pauzeStreng)).put("extraMin", extraMin).put("extraKeerMax", extraKeerMax)
                     .put("waarschuwMin", waarschuwMin).put("pin", pin).put("snel", snel).put("reeksBegin", reeksBegin);
-            o.put("grill", grill.schrijf());
+            o.put("grill", grill.schrijf()).put("plan", plan.schrijf()).put("traag", traag).put("morgen", new JSONObject(morgen)).put("morgenOp", morgenOp);
             o.put("groepen", gr).put("alles", groep(alles)).put("pauzeTot", pz);
             return o.put("limieten", l).put("blokken", bl).put("vrijTot", v).put("extraKeer", k).put("extraDag", extraDag);
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private static JSONObject blok(Blok b) throws JSONException {
+        return new JSONObject().put("id", b.id).put("naam", b.naam).put("aan", b.aan).put("dagen", b.dagen)
+                .put("van", b.van).put("tot", b.tot).put("apps", new JSONArray(new TreeSet<>(b.apps)));
+    }
+
+    private static Blok leesBlok(JSONObject j, Blok b) throws JSONException {
+        b.id = j.optString("id", b.id);
+        b.naam = j.getString("naam");
+        b.aan = j.getBoolean("aan");
+        b.dagen = j.getInt("dagen");
+        b.van = j.getInt("van");
+        b.tot = j.getInt("tot");
+        b.apps = namen(j);
+        return b;
     }
 
     private static JSONObject groep(Groep g) throws JSONException {
@@ -370,6 +583,14 @@ class Regels {
         for (int i = 0; ps != null && i < ps.length(); i++) pauzeStreng.add(ps.getString(i));
         // Vanaf 2.3
         if (o.has("grill")) grill.lees(o.getJSONObject("grill"));
+        // Vanaf 2.8
+        if (o.has("plan")) {
+            plan.lees(o.getJSONObject("plan"));
+            traag = o.getBoolean("traag");
+            morgenOp = o.getLong("morgenOp");
+            JSONObject m = o.getJSONObject("morgen");
+            for (Iterator<String> i = m.keys(); i.hasNext(); ) { String w = i.next(); morgen.put(w, m.getString(w)); }
+        }
         // Vanaf 1.1; ontbreekt in instellingen van 1.0.
         if (o.has("groepen")) {
             for (int i = 0; i < o.getJSONArray("groepen").length(); i++)
@@ -379,17 +600,6 @@ class Regels {
             for (Iterator<String> i = pz.keys(); i.hasNext(); ) { String a = i.next(); pauzeTot.put(a, pz.getLong(a)); }
         }
         JSONArray bl = o.getJSONArray("blokken");
-        for (int i = 0; i < bl.length(); i++) {
-            JSONObject j = bl.getJSONObject(i);
-            Blok b = new Blok();
-            b.naam = j.getString("naam");
-            b.aan = j.getBoolean("aan");
-            b.dagen = j.getInt("dagen");
-            b.van = j.getInt("van");
-            b.tot = j.getInt("tot");
-            JSONArray a = j.getJSONArray("apps");
-            for (int n = 0; n < a.length(); n++) b.apps.add(a.getString(n));
-            blokken.add(b);
-        }
+        for (int i = 0; i < bl.length(); i++) blokken.add(leesBlok(bl.getJSONObject(i), new Blok()));
     }
 }

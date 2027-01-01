@@ -19,6 +19,7 @@ import android.util.Log;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -27,12 +28,13 @@ import java.util.Set;
 /** Kijkt met het scherm aan regelmatig welke app open is en grijpt in als de tijd op is. */
 public class WaakService extends Service {
     private static final String STIL = "stand", ALARM = "waarschuwing", BELONING = "beloning";
-    private static final int ID_STAND = 1, ID_WAARSCHUWING = 2, ID_BELONING = 3;
+    private static final int ID_STAND = 1, ID_WAARSCHUWING = 2, ID_BELONING = 3, ID_PLAN = 4;
 
     private final Handler klok = new Handler(Looper.getMainLooper());
     private final Set<String> gewaarschuwd = new HashSet<>();
     private BlokScherm blokScherm;
     private HardScherm hardScherm;
+    private VraagScherm vraagScherm;
     private String laatsteTekst = "";
     private boolean beoordeelt;
     private long widgetMinuut, wachttijd = 1000;
@@ -72,6 +74,8 @@ public class WaakService extends Service {
                 klok.removeCallbacks(tik);
                 blokScherm.weg();
                 hardScherm.weg();
+                if (vraagScherm.zichtbaar()) Regels.van(c).plan.vergeet(vraagScherm.app());
+                vraagScherm.weg();
                 Slot.dicht();
             }
         }
@@ -82,6 +86,7 @@ public class WaakService extends Service {
         actief = this;
         blokScherm = new BlokScherm(this);
         hardScherm = new HardScherm(this);
+        vraagScherm = new VraagScherm(this);
         NotificationManager m = getSystemService(NotificationManager.class);
         NotificationChannel stil = new NotificationChannel(STIL, "Tijd over (vaste melding)", NotificationManager.IMPORTANCE_LOW);
         stil.setShowBadge(false);
@@ -110,6 +115,7 @@ public class WaakService extends Service {
         unregisterReceiver(scherm);
         blokScherm.weg();
         hardScherm.weg();
+        vraagScherm.weg();
     }
 
     @Override
@@ -136,6 +142,7 @@ public class WaakService extends Service {
         }
         Meter.bijwerken(this);
         Regels regels = Regels.van(this);
+        regels.voerUitgesteldeDoor(Tijd.nu());
         ZoneId z = ZoneId.systemDefault();
         long nu = Tijd.nu();
         Map<String, Long> gebruik = Meter.vandaag();
@@ -147,6 +154,7 @@ public class WaakService extends Service {
             hardScherm.bijwerken(hard, open, nu);
             if (hardScherm.zichtbaar()) {
                 blokScherm.weg();
+                vraagScherm.weg();
                 beloon(regels, z);
                 toonMelding("Hardcore: nog " + Tijd.over(hard.eind - nu), "Je telefoon gaat open om " + Tijd.klok(hard.eind, z),
                         (int) (100 * (nu - hard.start) / (hard.eind - hard.start)));
@@ -162,6 +170,9 @@ public class WaakService extends Service {
                     break;
                 }
         }
+
+        // Naar het startscherm of een inkomend gesprek: de vraag is niet meer nodig.
+        if (vraagScherm.zichtbaar() && !open.contains(vraagScherm.app())) vraagScherm.weg();
 
         String nuOpen = null;
         for (String app : open) {
@@ -179,10 +190,15 @@ public class WaakService extends Service {
                 if (gewaarschuwd.add(sleutel)) waarschuw(app, s, doorLimiet, z);
             }
         }
+        for (String app : open) {
+            boolean vraag = regels.plan.vraag(app, nu);
+            if (blokScherm.zichtbaar()) vraagScherm.weg();
+            else if (vraag && !vraagScherm.zichtbaar()) vraagScherm.toon(app);
+        }
         List<Stand> standen = Stand.metRegel(this);
         beloon(regels, z);
         toonStand(nuOpen, standen, z);
-        wachttijd = hard != null ? 1000 : wacht(standen);
+        wachttijd = hard != null ? 1000 : regels.plan.actief && regels.plan.stap < Plan.KLAAR ? Math.min(2000, wacht(standen)) : wacht(standen);
         if (nu / 60_000 != widgetMinuut) {
             widgetMinuut = nu / 60_000;
             TijdWidget.werkBij(this);
@@ -191,9 +207,10 @@ public class WaakService extends Service {
 
     private void beloon(Regels r, ZoneId z) {
         meld(r, r.grill.verwerk(Tijd.nu()));
-        if (beoordeelt || !r.grill.moetBeoordelen(Tijd.vandaag())) return;
+        if (beoordeelt || !r.grill.moetBeoordelen(Tijd.vandaag()) && !r.plan.moetVerwerken(Tijd.vandaag())) return;
         // Eén keer per dag de doelen van gisteren nakijken; een week inlezen is te zwaar voor de hoofdthread.
         beoordeelt = true;
+        LocalDate datum = Tijd.vandaag();
         new Thread(() -> {
             Set<String> apps = new HashSet<>();
             Teller week = null;
@@ -207,9 +224,13 @@ public class WaakService extends Service {
             klok.post(() -> {
                 beoordeelt = false;
                 if (w == null) return;
-                List<String> l = r.grill.beoordeel(r, w, apps, Tijd.vandaag());
+                // Is er tijdens het inlezen een nieuwe dag begonnen, dan klopt de week niet meer.
+                if (!datum.equals(Tijd.vandaag())) return;
+                List<String> l = r.grill.beoordeel(r, w, apps, datum);
+                List<String> p = r.plan.moetVerwerken(datum) ? r.plan.verwerk(w.dagen, datum) : Collections.emptyList();
                 r.bewaar();
                 meld(r, l);
+                if (!p.isEmpty()) meldPlan(p.get(p.size() - 1));
             });
         }).start();
     }
@@ -224,6 +245,13 @@ public class WaakService extends Service {
                         + (berichten.size() > 1 ? "\n" : "") + "Je hebt nu " + r.grill.saldo + " kolen."))
                 .setAutoCancel(true)
                 .setContentIntent(opent(new Intent(this, HoofdActivity.class).putExtra("tab", 4), 3)).build());
+    }
+
+    private void meldPlan(String tekst) {
+        getSystemService(NotificationManager.class).notify(ID_PLAN, new Notification.Builder(this, BELONING)
+                .setSmallIcon(R.drawable.ic_melding).setColor(getColor(R.color.accent))
+                .setContentTitle("Je programma").setContentText(tekst).setStyle(new Notification.BigTextStyle().bigText(tekst))
+                .setAutoCancel(true).setContentIntent(opent(new Intent(this, PlanActivity.class), 4)).build());
     }
 
     private void toonStand(String nuOpen, List<Stand> standen, ZoneId z) {

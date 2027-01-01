@@ -11,6 +11,8 @@ Android-app (Android 9 en hoger) om schermtijd per app te beperken. Staat los va
 - **Inzicht**: week per dag, meest gebruikte apps, hoe vaak geopend en ontgrendeld, reeks dagen zonder extra tijd.
 - **De Grill**: een time-out is een gerecht op de barbecue. Gehaald = kolen (1 per 5 min, streng dubbel), te vroeg
   gestopt of extra tijd genomen = aangebrand en dubbel verlies. Hittereeks (×2, ×3) en uitdagingen met inzet. Dagdoelen geven ook kolen; sparen voor zelfbedachte beloningen.
+- **Programma** (`Plan`, `PlanActivity`, `VraagScherm`): week 1 meten met een vraag bij het openen, daarna zakt de limiet in 7 stappen naar het doel;
+  de laatste stappen bouwen af. **Versoepelen** kan uitgesteld worden tot de volgende ochtend (`Regels.wijzig`).
 - **Hardcore**: de hele telefoon dicht (`HardScherm`), ook na ontgrendelen en herstarten. Bellen kan altijd; noodstop kost veel kolen.
 - **Geen toegankelijkheidsdienst, sms- of meldingentoegang toevoegen**: Play Protect weigert dan de installatie buiten de Play Store (2.6).
 - **Pincode** (optioneel) voor alles wat een beperking losser maakt. **Sneltegel** om een categorie uit te zetten.
