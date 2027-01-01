@@ -1,11 +1,8 @@
 package app.schermtijd;
 
-import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.PixelFormat;
-import android.net.Uri;
-import android.provider.Browser;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -24,10 +21,7 @@ class BlokScherm {
 
     private final Context c;
     private View scherm;
-    private String host;
     private String app;
-    /** De browser als het om een website gaat, anders null. */
-    private String browser;
 
     BlokScherm(Context c) { this.c = c; }
 
@@ -35,38 +29,11 @@ class BlokScherm {
 
     String app() { return app; }
 
-    String browser() { return browser; }
-
     void weg() {
         if (scherm == null) return;
         c.getSystemService(WindowManager.class).removeViewImmediate(scherm);
         scherm = null;
         app = null;
-        browser = null;
-    }
-
-    /** Een website: de browser gaat naar een neutrale pagina, anders sta je na Oké weer op dezelfde site. */
-    void toonSite(String id, Regels.Status s, String browser, String host) {
-        this.browser = browser;
-        this.host = host;
-        toon(id, s);
-    }
-
-    private void sluit() {
-        if (browser != null && Web.id(c, Web.VEILIG) == null) try {
-            naarSite(Web.VEILIG);
-            return;
-        } catch (ActivityNotFoundException e) {
-            // dan maar naar het startscherm
-        }
-        c.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-    }
-
-    private void naarSite(String adres) {
-        // Met dit kenmerk hergebruiken browsers één tabblad in plaats van steeds een nieuw te openen.
-        c.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://" + adres)).setPackage(browser)
-                .putExtra(Browser.EXTRA_APPLICATION_ID, c.getPackageName()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
     void toon(String id, Regels.Status s) {
@@ -79,7 +46,8 @@ class BlokScherm {
         c.getSystemService(WindowManager.class).addView(v, p);
         scherm = v;
         app = id;
-        sluit();
+        c.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
     View maak(String id, Regels.Status s) {
@@ -133,15 +101,6 @@ class BlokScherm {
         int nog = Regels.van(c).extraOver(id, Tijd.vandaag());
         if (nog > 0 && !s.streng) l.addView(Ui.knop(t, "Nog " + Regels.van(c).extraMin + " minuten (−" + Regels.van(c).prijsExtra(id, Tijd.nu()) + " kolen, kan nog " + nog + "×)", false, x -> Slot.vraag(t, true, () -> {
             Regels.van(c).geefExtra(id, Tijd.nu(), Tijd.vandaag());
-            if (browser != null) {
-                try {
-                    naarSite(host);
-                } catch (ActivityNotFoundException e) {
-                    // browser net verwijderd
-                }
-                weg();
-                return;
-            }
             weg();
             Intent terug = c.getPackageManager().getLaunchIntentForPackage(id);
             if (terug != null) c.startActivity(terug.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));

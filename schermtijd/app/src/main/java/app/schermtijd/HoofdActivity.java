@@ -105,13 +105,7 @@ public class HoofdActivity extends Activity {
         tip = Ui.kaart(this);
         tip.setVisibility(View.GONE);
         apps.addView(tip, Ui.breed(this, 12));
-        LinearLayout zoekRij = Ui.rij(this);
-        zoekRij.addView(zoek, Ui.rest());
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, -2);
-        sp.setMarginStart(Ui.dp(this, 8));
-        TextView site = Ui.knop(this, "+ Website", false, v -> nieuweSite());
-        zoekRij.addView(site, sp);
-        apps.addView(zoekRij, Ui.breed(this, 12));
+        apps.addView(zoek, Ui.breed(this, 12));
         ListView lv = new ListView(this);
         lv.setAdapter(lijst);
         lv.setDivider(null);
@@ -263,41 +257,6 @@ public class HoofdActivity extends Activity {
         }))), Ui.breed(this, 12));
     }
 
-    private void nieuweSite() {
-        if (!Toegang.web(this)) {
-            Ui.dialoog(this).setTitle("Websites blokkeren").setMessage(getString(R.string.web_uitleg)
-                    + "\n\nKies Schermtijd bij de geïnstalleerde of gedownloade apps en zet het aan. Daarna gaan de websites van je apps vanzelf mee dicht, "
-                    + "zoals instagram.com met Instagram, en kun je zelf sites toevoegen."
-                    + (Build.VERSION.SDK_INT >= 33 ? "\n\nIs het grijs? Kies dan in App-info rechtsboven \"Beperkte instellingen toestaan\"." : ""))
-                    .setPositiveButton("Naar toegankelijkheid", (d, w) -> Toegang.vraagWeb(this))
-                    .setNegativeButton("Annuleren", null).show();
-            return;
-        }
-        EditText e = Ui.invoer(this, "bijvoorbeeld nu.nl", "");
-        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        e.setBackground(Ui.vlak(this, R.color.vulling, 24));
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        l.setPadding(Ui.dp(this, 20), Ui.dp(this, 12), Ui.dp(this, 20), Ui.dp(this, 12));
-        l.addView(e, Ui.breed(this, 0));
-        Ui.dialoog(this).setTitle("Website toevoegen").setView(l).setNegativeButton("Annuleren", null)
-                .setPositiveButton("Toevoegen", (d, w) -> voegSiteToe(e.getText().toString())).show();
-    }
-
-    void voegSiteToe(String tekst) {
-        String h = Web.host(tekst), app = h == null ? null : Web.appVan(this, h);
-        if (h == null) Toast.makeText(this, "Dat is geen webadres", Toast.LENGTH_SHORT).show();
-        else if (app != null) {
-            Toast.makeText(this, h + " gaat al vanzelf mee met " + Apps.naam(this, app), Toast.LENGTH_LONG).show();
-            startActivity(AppActivity.voor(this, app));
-        } else {
-            Regels r = Regels.van(this);
-            r.sites.add(h);
-            r.bewaar();
-            startActivity(AppActivity.voor(this, Web.VOOR + h));
-        }
-    }
-
     /** Time-out in twee tikken: waarvoor, en hoe lang. */
     private void kiesTimeout() {
         Regels r = Regels.van(this);
@@ -366,16 +325,10 @@ public class HoofdActivity extends Activity {
 
     private void toonToegang() {
         boolean g = Toegang.gebruik(this), o = Toegang.overlay(this), m = Toegang.meldingen(this), a = Toegang.accu(this);
-        boolean w = Regels.van(this).sites.isEmpty() || Toegang.web(this);
-        String stand = "" + g + o + m + a + w;
+        String stand = "" + g + o + m + a;
         if (stand.equals(toegangStand)) return;
         toegangStand = stand;
         toegang.removeAllViews();
-        if (g && o && m && a && !w) {
-            toegang.setVisibility(View.VISIBLE);
-            stap("Websites worden nu niet geblokkeerd", "Zet Schermtijd weer aan bij Toegankelijkheid. Android zet het soms uit.", v -> Toegang.vraagWeb(this));
-            return;
-        }
         toegang.setVisibility(g && o && m && a ? View.GONE : View.VISIBLE);
         int nr = (g ? 1 : 0) + (o ? 1 : 0) + (m ? 1 : 0) + (a ? 1 : 0) + 1;
         toegang.addView(Ui.tekst(this, "Instellen, stap " + nr + " van 4", 14, R.color.zacht, false));

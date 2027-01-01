@@ -23,7 +23,6 @@ class Meter {
     private static long thuisGezien;
 
     static void bijwerken(Context c) {
-        Web.laad(c);
         long nu = Tijd.nu();
         ZoneId z = ZoneId.systemDefault();
         if (teller == null || !z.equals(zone) || nu < tot) {
@@ -65,10 +64,7 @@ class Meter {
     static void opnieuw() { teller = null; }
 
     static Map<String, Long> vandaag() {
-        if (teller == null) return Collections.emptyMap();
-        Map<String, Long> g = teller.vandaag(Tijd.nu());
-        Web.voegToe(g, Tijd.vandaag());
-        return g;
+        return teller == null ? Collections.emptyMap() : teller.vandaag(Tijd.nu());
     }
 
     static Set<String> inBeeld() {
@@ -100,8 +96,6 @@ class Meter {
             while (ev.getNextEvent(e)) verwerk(t, e, thuis);
         }
         t.rondAf(nu);
-        Web.laad(c);
-        for (int i = 0; i < t.dagen.size(); i++) Web.voegToe(t.dagen.get(i), Teller.datum(nu, z).minusDays(t.dagen.size() - 1 - i));
         return t;
     }
 }

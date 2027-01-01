@@ -11,7 +11,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Switch;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -74,18 +73,6 @@ public class AppActivity extends Activity {
         week = new Ui.Week(this);
         wk.addView(week, new LinearLayout.LayoutParams(-1, Ui.dp(this, 150)));
         l.addView(wk, Ui.breed(this, 8));
-        if (Web.is(app)) l.addView(Ui.knop(this, "Website weghalen", false, v -> Slot.vraag(this, this::weghalen)), Ui.breed(this, 24));
-    }
-
-    private void weghalen() {
-        Regels r = Regels.van(this);
-        long tot = r.status(app, Meter.vandaag(), Tijd.nu(), ZoneId.systemDefault()).pauzeTot;
-        if (tot > 0 && tot != Groep.TOT_AAN) {
-            Toast.makeText(this, "Dat kan niet tijdens een time-out", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        r.verwijderSite(Apps.naam(this, app));
-        finish();
     }
 
     private void kop(LinearLayout l, String s) { l.addView(Ui.tekst(this, s, 16, R.color.tekst, true), Ui.breed(this, 24)); }
@@ -170,7 +157,7 @@ public class AppActivity extends Activity {
             s.setMinHeight(Ui.dp(this, 56));
             k.addView(s, Ui.breed(this, 0));
         }
-        k.addView(Ui.knop(this, "Nieuwe bloktijd voor deze " + (Web.is(app) ? "site" : "app"), false,
+        k.addView(Ui.knop(this, "Nieuwe bloktijd voor deze app", false,
                 v -> Slot.start(this, new Intent(this, BlokActivity.class).putExtra("app", app))), Ui.breed(this, 12));
         regels.addView(k, Ui.breed(this, 8));
     }

@@ -20,7 +20,6 @@ import android.util.Log;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -71,7 +70,6 @@ public class WaakService extends Service {
             if (Intent.ACTION_SCREEN_ON.equals(i.getAction())) tik.run();
             else {
                 klok.removeCallbacks(tik);
-                Web.stop();
                 blokScherm.weg();
                 hardScherm.weg();
                 Slot.dicht();
@@ -140,10 +138,8 @@ public class WaakService extends Service {
         Regels regels = Regels.van(this);
         ZoneId z = ZoneId.systemDefault();
         long nu = Tijd.nu();
-        Set<String> open = Meter.inBeeld();
-        Web.tik(open);
-        String site = Web.open(open);
         Map<String, Long> gebruik = Meter.vandaag();
+        Set<String> open = Meter.inBeeld();
 
         Grill.Kook hard = regels.hardcore(nu);
         if (hard == null) hardScherm.weg();
@@ -161,23 +157,19 @@ public class WaakService extends Service {
         if (blokScherm.zichtbaar()) {
             // Ga opzij voor bijvoorbeeld een inkomend gesprek.
             for (String app : open)
-                if (!app.equals(Meter.thuis()) && !app.equals(blokScherm.app()) && !app.equals(blokScherm.browser()) && !regels.heeftRegel(app)) {
+                if (!app.equals(Meter.thuis()) && !app.equals(blokScherm.app()) && !regels.heeftRegel(app)) {
                     blokScherm.weg();
                     break;
                 }
         }
 
         String nuOpen = null;
-        Set<String> kijk = new LinkedHashSet<>(open);
-        if (site != null) kijk.add(site);
-        for (String app : kijk) {
+        for (String app : open) {
             if (app.equals(getPackageName()) || app.equals(Meter.thuis()) || !regels.heeftRegel(app)) continue;
             Regels.Status s = regels.status(app, gebruik, nu, z);
             if (s.over == Regels.Status.ONBEPERKT) continue;
             if (s.geblokkeerd) {
-                if (blokScherm.zichtbaar()) continue;
-                if (open.contains(app)) blokScherm.toon(app, s);
-                else blokScherm.toonSite(app, s, Web.browser(), Web.host());
+                if (!blokScherm.zichtbaar()) blokScherm.toon(app, s);
                 continue;
             }
             nuOpen = app;
@@ -190,12 +182,10 @@ public class WaakService extends Service {
         List<Stand> standen = Stand.metRegel(this);
         beloon(regels, z);
         toonStand(nuOpen, standen, z);
-        wachttijd = hard != null || site != null && regels.heeftRegel(site) ? 1000 : wacht(standen);
+        wachttijd = hard != null ? 1000 : wacht(standen);
         if (nu / 60_000 != widgetMinuut) {
             widgetMinuut = nu / 60_000;
             TijdWidget.werkBij(this);
-            Web.bewaar();
-            if (widgetMinuut % 10 == 0) WebWacht.werkBij();
         }
     }
 

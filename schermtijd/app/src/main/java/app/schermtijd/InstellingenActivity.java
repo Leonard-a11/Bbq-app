@@ -78,7 +78,6 @@ public class InstellingenActivity extends Activity {
         k = deel("Toestemmingen");
         toegang(k, "Gebruikstoegang", Toegang.gebruik(this), () -> Toegang.vraagGebruik(this));
         toegang(k, "Over andere apps tonen", Toegang.overlay(this), () -> Toegang.vraagOverlay(this));
-        toegang(k, "Websites blokkeren", Toegang.web(this), () -> Toegang.vraagWeb(this));
         toegang(k, "Meldingen", Toegang.meldingen(this), () -> Toegang.vraagMeldingen(this));
         toegang(k, "Actief op de achtergrond", Toegang.accu(this), () -> Toegang.vraagAccu(this));
         if (Build.MANUFACTURER.toLowerCase(Locale.ROOT).contains("xiaomi"))
